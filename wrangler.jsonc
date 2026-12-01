@@ -1,0 +1,10 @@
+{
+  // OperatorlZ: página estática + servidor de cuentas (/api) con un Durable Object SQLite
+  "name": "operatorlz",
+  "main": "worker.js",
+  "compatibility_date": "2025-10-01",
+  "assets": { "directory": ".", "binding": "ASSETS" },
+  "durable_objects": { "bindings": [{ "name": "DB", "class_name": "OzDB" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["OzDB"] }],
+  "observability": { "enabled": true }
+}

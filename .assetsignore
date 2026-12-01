@@ -5,3 +5,8 @@
 README.md
 build.sh
 src
+worker.js
+wrangler.jsonc
+wrangler.toml
+node_modules
+.wrangler

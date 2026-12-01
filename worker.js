@@ -1,0 +1,385 @@
+/* OperatorlZ · servidor de cuentas
+   Sirve la página (assets) y responde /api/* con un Durable Object SQLite:
+   cuentas, sesiones, datos de cada usuario, archivos, campañas y fichas compartidas. */
+import { DurableObject } from 'cloudflare:workers';
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    if (url.pathname.startsWith('/api/')) {
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+      const stub = env.DB.get(env.DB.idFromName('main'));
+      return stub.fetch(req);
+    }
+    return env.ASSETS.fetch(req);
+  }
+};
+
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Updated, X-Type', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS' };
+const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS } });
+const raw = (s, status = 200) => new Response(s, { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS } });
+const fail = (msg, status = 400, code) => json({ error: msg, code: code || 'bad' }, status);
+const now = () => Date.now();
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const rid = (n = 12) => { const a = new Uint8Array(n); crypto.getRandomValues(a); return hex(a); };
+const sha = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+const same = (a, b) => { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i); return r === 0; };
+async function pbkdf2(pass, salt) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 100000 }, k, 256));
+}
+const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const mkCode = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => CODE_ABC[x % CODE_ABC.length]).join(''); };
+const UNAME = /^[a-z0-9_.\-]{3,24}$/;
+const PART = 1536 * 1024, MAX_DOC = 1900 * 1024, MAX_BLOB = 60 * 1024 * 1024, QUOTA = 400 * 1024 * 1024;
+const SESSION_DAYS = 365, STALE = 10 * 60e3;
+
+export class OzDB extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.tries = new Map();
+    ctx.blockConcurrencyWhile(async () => this.migrate());
+  }
+  migrate() {
+    const s = this.sql;
+    s.exec(`CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v INTEGER)`);
+    s.exec(`CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY, uname TEXT UNIQUE, name TEXT, salt TEXT, hash TEXT, rec TEXT, created INTEGER, bytes INTEGER DEFAULT 0)`);
+    s.exec(`CREATE TABLE IF NOT EXISTS sessions(th TEXT PRIMARY KEY, uid TEXT, created INTEGER, seen INTEGER, agent TEXT)`);
+    s.exec(`CREATE INDEX IF NOT EXISTS ses_uid ON sessions(uid)`);
+    s.exec(`CREATE TABLE IF NOT EXISTS docs(uid TEXT, c TEXT, id TEXT, data TEXT, updated INTEGER, del INTEGER DEFAULT 0, seq INTEGER, PRIMARY KEY(uid,c,id))`);
+    s.exec(`CREATE INDEX IF NOT EXISTS docs_seq ON docs(uid,seq)`);
+    s.exec(`CREATE TABLE IF NOT EXISTS blobs(uid TEXT, k TEXT, type TEXT, size INTEGER, parts INTEGER, updated INTEGER, del INTEGER DEFAULT 0, seq INTEGER, PRIMARY KEY(uid,k))`);
+    s.exec(`CREATE INDEX IF NOT EXISTS blobs_seq ON blobs(uid,seq)`);
+    s.exec(`CREATE TABLE IF NOT EXISTS blobparts(uid TEXT, k TEXT, n INTEGER, data BLOB, PRIMARY KEY(uid,k,n))`);
+    s.exec(`CREATE TABLE IF NOT EXISTS camps(id TEXT PRIMARY KEY, name TEXT, dm TEXT, code TEXT UNIQUE, created INTEGER, upd INTEGER)`);
+    s.exec(`CREATE TABLE IF NOT EXISTS members(camp TEXT, uid TEXT, role TEXT, joined INTEGER, PRIMARY KEY(camp,uid))`);
+    s.exec(`CREATE INDEX IF NOT EXISTS mem_uid ON members(uid)`);
+    s.exec(`CREATE TABLE IF NOT EXISTS chars(id TEXT PRIMARY KEY, owner TEXT, camp TEXT, pcamp TEXT, data TEXT, updated INTEGER, del INTEGER DEFAULT 0, seq INTEGER)`);
+    s.exec(`CREATE INDEX IF NOT EXISTS chars_owner ON chars(owner)`);
+    s.exec(`CREATE INDEX IF NOT EXISTS chars_camp ON chars(camp)`);
+    s.exec(`CREATE INDEX IF NOT EXISTS chars_pcamp ON chars(pcamp)`);
+  }
+  one(q, ...b) { return this.sql.exec(q, ...b).toArray()[0]; }
+  all(q, ...b) { return this.sql.exec(q, ...b).toArray(); }
+  seq() { const r = this.one(`SELECT v FROM meta WHERE k='seq'`); const v = (r ? r.v : 0) + 1; this.sql.exec(`INSERT INTO meta(k,v) VALUES('seq',?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`, v); return v; }
+  curSeq() { const r = this.one(`SELECT v FROM meta WHERE k='seq'`); return r ? r.v : 0; }
+
+  async fetch(req) {
+    const url = new URL(req.url), p = url.pathname.replace(/^\/api/, ''), m = req.method;
+    try {
+      if (p === '/health') return json({ ok: true, t: now() });
+      if (p === '/register' && m === 'POST') return this.register(await req.json(), req);
+      if (p === '/login' && m === 'POST') return this.login(await req.json(), req);
+      if (p === '/recover' && m === 'POST') return this.recover(await req.json(), req);
+      const u = await this.auth(req);
+      if (!u) return fail('Tu sesión expiró. Volvé a ingresar.', 401, 'auth');
+      if (p === '/me') return json({ user: this.pub(u), camps: this.camps(u.id), seq: this.curSeq() });
+      if (p === '/logout' && m === 'POST') { this.sql.exec(`DELETE FROM sessions WHERE th=?`, u._th); return json({ ok: true }); }
+      if (p === '/logout-all' && m === 'POST') { this.sql.exec(`DELETE FROM sessions WHERE uid=? AND th<>?`, u.id, u._th); return json({ ok: true }); }
+      if (p === '/account' && m === 'POST') return this.account(u, await req.json());
+      if (p === '/poll') return this.poll(u, url);
+      if (p === '/sync' && m === 'POST') return this.sync(u, await req.json());
+      if (p === '/blob') {
+        const k = url.searchParams.get('k') || '';
+        if (!k || k.length > 200) return fail('Clave inválida');
+        if (m === 'GET') return this.blobGet(u, k);
+        if (m === 'PUT') return this.blobPut(u, k, req);
+        if (m === 'DELETE') return this.blobDel(u, k);
+      }
+      if (p === '/chars' && m === 'POST') return this.charsWrite(u, await req.json());
+      if (p === '/chars/claim' && m === 'POST') return this.claim(u, await req.json());
+      if (p.startsWith('/camp/') && m === 'POST') return this.camp(u, p.slice(6), await req.json());
+      return fail('No existe', 404, 'notfound');
+    } catch (e) {
+      return fail('Error del servidor: ' + (e && e.message || e), 500, 'server');
+    }
+  }
+
+  /* ----- Cuentas ----- */
+  pub(u) { return { id: u.id, uname: u.uname, name: u.name || u.uname, created: u.created }; }
+  limited(key) {
+    const t = now(), r = this.tries.get(key) || { n: 0, t };
+    if (t - r.t > 15 * 60e3) { r.n = 0; r.t = t; }
+    return r.n >= 12;
+  }
+  bump(key) { const t = now(), r = this.tries.get(key) || { n: 0, t }; if (t - r.t > 15 * 60e3) { r.n = 0; r.t = t; } r.n++; this.tries.set(key, r); }
+  async session(uid, req) {
+    const token = rid(32), th = await sha(token);
+    this.sql.exec(`INSERT INTO sessions(th,uid,created,seen,agent) VALUES(?,?,?,?,?)`, th, uid, now(), now(), (req.headers.get('User-Agent') || '').slice(0, 160));
+    return token;
+  }
+  async auth(req) {
+    const h = req.headers.get('Authorization') || '', token = h.startsWith('Bearer ') ? h.slice(7) : '';
+    if (!token || token.length > 128) return null;
+    const th = await sha(token), s = this.one(`SELECT * FROM sessions WHERE th=?`, th);
+    if (!s) return null;
+    if (now() - s.seen > SESSION_DAYS * 864e5) { this.sql.exec(`DELETE FROM sessions WHERE th=?`, th); return null; }
+    if (now() - s.seen > 36e5) this.sql.exec(`UPDATE sessions SET seen=? WHERE th=?`, now(), th);
+    const u = this.one(`SELECT * FROM users WHERE id=?`, s.uid);
+    if (u) u._th = th;
+    return u;
+  }
+  async register(b, req) {
+    const uname = String(b.user || '').trim().toLowerCase(), pass = String(b.pass || ''), name = String(b.name || '').trim().slice(0, 40);
+    if (!UNAME.test(uname)) return fail('El usuario debe tener de 3 a 24 caracteres: letras, números, punto, guion o guion bajo.');
+    if (pass.length < 6 || pass.length > 200) return fail('La contraseña debe tener al menos 6 caracteres.');
+    const ip = req.headers.get('CF-Connecting-IP') || 'x';
+    if (this.limited('reg:' + ip)) return fail('Demasiados intentos. Esperá unos minutos.', 429, 'rate');
+    this.bump('reg:' + ip);
+    if (this.one(`SELECT id FROM users WHERE uname=?`, uname)) return fail('Ese nombre de usuario ya existe. Elegí otro o ingresá.', 409, 'taken');
+    const id = 'u' + rid(8), salt = rid(16), hash = await pbkdf2(pass, salt);
+    const rec = mkCode(4) + '-' + mkCode(4) + '-' + mkCode(4), recH = await pbkdf2(rec, salt);
+    this.sql.exec(`INSERT INTO users(id,uname,name,salt,hash,rec,created,bytes) VALUES(?,?,?,?,?,?,?,0)`, id, uname, name || uname, salt, hash, recH, now());
+    const token = await this.session(id, req), u = this.one(`SELECT * FROM users WHERE id=?`, id);
+    return json({ token, user: this.pub(u), camps: [], recovery: rec, seq: this.curSeq() });
+  }
+  async login(b, req) {
+    const uname = String(b.user || '').trim().toLowerCase(), pass = String(b.pass || '');
+    if (this.limited('login:' + uname)) return fail('Demasiados intentos fallidos. Esperá 15 minutos.', 429, 'rate');
+    const u = this.one(`SELECT * FROM users WHERE uname=?`, uname);
+    if (!u || !same(await pbkdf2(pass, u.salt), u.hash)) { this.bump('login:' + uname); return fail('Usuario o contraseña incorrectos.', 401, 'creds'); }
+    this.tries.delete('login:' + uname);
+    const token = await this.session(u.id, req);
+    return json({ token, user: this.pub(u), camps: this.camps(u.id), seq: this.curSeq() });
+  }
+  async recover(b, req) {
+    const uname = String(b.user || '').trim().toLowerCase(), code = String(b.code || '').trim().toUpperCase(), pass = String(b.pass || '');
+    if (this.limited('rec:' + uname)) return fail('Demasiados intentos. Esperá 15 minutos.', 429, 'rate');
+    if (pass.length < 6) return fail('La contraseña nueva debe tener al menos 6 caracteres.');
+    const u = this.one(`SELECT * FROM users WHERE uname=?`, uname);
+    if (!u || !u.rec || !same(await pbkdf2(code, u.salt), u.rec)) { this.bump('rec:' + uname); return fail('El usuario o el código de recuperación no coinciden.', 401, 'creds'); }
+    const salt = rid(16), rec = mkCode(4) + '-' + mkCode(4) + '-' + mkCode(4);
+    this.sql.exec(`UPDATE users SET salt=?, hash=?, rec=? WHERE id=?`, salt, await pbkdf2(pass, salt), await pbkdf2(rec, salt), u.id);
+    this.sql.exec(`DELETE FROM sessions WHERE uid=?`, u.id);
+    const token = await this.session(u.id, req);
+    return json({ token, user: this.pub(u), camps: this.camps(u.id), recovery: rec, seq: this.curSeq() });
+  }
+  async account(u, b) {
+    if (b.name != null) this.sql.exec(`UPDATE users SET name=? WHERE id=?`, String(b.name).trim().slice(0, 40) || u.uname, u.id);
+    if (b.newPass != null) {
+      if (!same(await pbkdf2(String(b.pass || ''), u.salt), u.hash)) return fail('La contraseña actual no es correcta.', 401, 'creds');
+      if (String(b.newPass).length < 6) return fail('La contraseña nueva debe tener al menos 6 caracteres.');
+      const salt = rid(16), rec = mkCode(4) + '-' + mkCode(4) + '-' + mkCode(4);
+      this.sql.exec(`UPDATE users SET salt=?, hash=?, rec=? WHERE id=?`, salt, await pbkdf2(String(b.newPass), salt), await pbkdf2(rec, salt), u.id);
+      this.sql.exec(`DELETE FROM sessions WHERE uid=? AND th<>?`, u.id, u._th);
+      return json({ ok: true, user: this.pub(this.one(`SELECT * FROM users WHERE id=?`, u.id)), recovery: rec });
+    }
+    if (b.newRecovery) {
+      if (!same(await pbkdf2(String(b.pass || ''), u.salt), u.hash)) return fail('La contraseña no es correcta.', 401, 'creds');
+      const rec = mkCode(4) + '-' + mkCode(4) + '-' + mkCode(4);
+      this.sql.exec(`UPDATE users SET rec=? WHERE id=?`, await pbkdf2(rec, u.salt), u.id);
+      return json({ ok: true, recovery: rec });
+    }
+    return json({ ok: true, user: this.pub(this.one(`SELECT * FROM users WHERE id=?`, u.id)) });
+  }
+
+  /* ----- Datos de cada usuario (última escritura gana) ----- */
+  poll(u, url) {
+    const since = Number(url.searchParams.get('since')) || 0, full = url.searchParams.get('full') === '1';
+    const cur = this.curSeq();
+    const docs = this.all(`SELECT c,id,data,updated,del,seq FROM docs WHERE uid=? AND seq>? ORDER BY seq LIMIT 2000`, u.id, since);
+    const more = docs.length === 2000;
+    const top = more ? docs[docs.length - 1].seq : cur;
+    const blobs = this.all(`SELECT k,type,size,updated,del FROM blobs WHERE uid=? AND seq>? AND seq<=?`, u.id, since, top);
+    const camps = this.camps(u.id);
+    const chars = this.visibleChars(u.id, full ? 0 : since, top, camps);
+    const parts = docs.map(d => `{"c":${JSON.stringify(d.c)},"id":${JSON.stringify(d.id)},"updated":${d.updated},"del":${d.del ? 1 : 0},"data":${d.del || !d.data ? 'null' : d.data}}`);
+    return raw(`{"seq":${top},"more":${more},"docs":[${parts.join(',')}],"blobs":${JSON.stringify(blobs)},"camps":${JSON.stringify(camps)},"chars":[${chars.join(',')}]}`);
+  }
+  sync(u, b) {
+    const list = Array.isArray(b.docs) ? b.docs.slice(0, 500) : [], acc = [], rej = [];
+    let bytes = u.bytes || 0;
+    this.ctx.storage.transactionSync(() => {
+      for (const d of list) {
+        const c = String(d.c || ''), id = String(d.id || '');
+        if (!c || !id || c.length > 40 || id.length > 120) { rej.push({ c, id, why: 'clave' }); continue; }
+        const data = d.del ? null : JSON.stringify(d.data ?? null), len = data ? data.length : 0;
+        if (len > MAX_DOC) { rej.push({ c, id, why: 'grande' }); continue; }
+        const ex = this.one(`SELECT updated, length(data) AS len FROM docs WHERE uid=? AND c=? AND id=?`, u.id, c, id);
+        let upd = Number(d.updated) || now();
+        if (ex && ex.updated - upd > STALE) { acc.push({ c, id, stale: 1, updated: ex.updated }); continue; }
+        if (ex && upd <= ex.updated) upd = ex.updated + 1;
+        const delta = len - (ex ? ex.len || 0 : 0);
+        if (delta > 0 && bytes + delta > QUOTA) { rej.push({ c, id, why: 'cuota' }); continue; }
+        bytes += delta;
+        this.sql.exec(`INSERT INTO docs(uid,c,id,data,updated,del,seq) VALUES(?,?,?,?,?,?,?) ON CONFLICT(uid,c,id) DO UPDATE SET data=excluded.data, updated=excluded.updated, del=excluded.del, seq=excluded.seq`, u.id, c, id, data, upd, d.del ? 1 : 0, this.seq());
+        acc.push({ c, id, updated: upd });
+      }
+      this.sql.exec(`UPDATE users SET bytes=? WHERE id=?`, Math.max(0, bytes), u.id);
+    });
+    return json({ ok: true, acc, rej, seq: this.curSeq() });
+  }
+
+  /* ----- Archivos (capas de mapas, wiki importada, texto de manuales) ----- */
+  blobGet(u, k) {
+    const b = this.one(`SELECT * FROM blobs WHERE uid=? AND k=?`, u.id, k);
+    if (!b || b.del) return fail('No existe', 404, 'notfound');
+    const parts = this.all(`SELECT data FROM blobparts WHERE uid=? AND k=? ORDER BY n`, u.id, k);
+    const out = new Uint8Array(b.size); let o = 0;
+    for (const p of parts) { const a = new Uint8Array(p.data); out.set(a.subarray(0, Math.min(a.length, b.size - o)), o); o += a.length; }
+    return new Response(out, { headers: { 'Content-Type': 'application/octet-stream', 'X-Type': b.type || '', 'X-Updated': String(b.updated), 'Cache-Control': 'no-store', 'Access-Control-Expose-Headers': 'X-Type, X-Updated', ...CORS } });
+  }
+  async blobPut(u, k, req) {
+    const buf = await req.arrayBuffer();
+    if (buf.byteLength > MAX_BLOB) return fail('El archivo es demasiado grande para la nube.', 413, 'grande');
+    const upd = Number(req.headers.get('X-Updated')) || now(), type = (req.headers.get('X-Type') || '').slice(0, 60);
+    const ex = this.one(`SELECT updated,size FROM blobs WHERE uid=? AND k=?`, u.id, k);
+    if (ex && ex.updated > upd) return json({ ok: true, stale: 1 });
+    const delta = buf.byteLength - (ex ? ex.size || 0 : 0);
+    if (delta > 0 && (u.bytes || 0) + delta > QUOTA) return fail('Llegaste al límite de espacio de tu cuenta.', 413, 'cuota');
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(`DELETE FROM blobparts WHERE uid=? AND k=?`, u.id, k);
+      const n = Math.max(1, Math.ceil(buf.byteLength / PART));
+      for (let i = 0; i < n; i++) this.sql.exec(`INSERT INTO blobparts(uid,k,n,data) VALUES(?,?,?,?)`, u.id, k, i, buf.slice(i * PART, (i + 1) * PART));
+      this.sql.exec(`INSERT INTO blobs(uid,k,type,size,parts,updated,del,seq) VALUES(?,?,?,?,?,?,0,?) ON CONFLICT(uid,k) DO UPDATE SET type=excluded.type,size=excluded.size,parts=excluded.parts,updated=excluded.updated,del=0,seq=excluded.seq`, u.id, k, type, buf.byteLength, n, upd, this.seq());
+      this.sql.exec(`UPDATE users SET bytes=MAX(0,bytes+?) WHERE id=?`, delta, u.id);
+    });
+    return json({ ok: true, seq: this.curSeq() });
+  }
+  blobDel(u, k) {
+    const ex = this.one(`SELECT size FROM blobs WHERE uid=? AND k=?`, u.id, k);
+    if (!ex) return json({ ok: true });
+    this.ctx.storage.transactionSync(() => {
+      this.sql.exec(`DELETE FROM blobparts WHERE uid=? AND k=?`, u.id, k);
+      this.sql.exec(`UPDATE blobs SET del=1,size=0,parts=0,updated=?,seq=? WHERE uid=? AND k=?`, now(), this.seq(), u.id, k);
+      this.sql.exec(`UPDATE users SET bytes=MAX(0,bytes-?) WHERE id=?`, ex.size || 0, u.id);
+    });
+    return json({ ok: true });
+  }
+
+  /* ----- Campañas ----- */
+  camps(uid) {
+    const rows = this.all(`SELECT c.id,c.name,c.dm,c.code,c.created,m.role FROM members m JOIN camps c ON c.id=m.camp WHERE m.uid=? ORDER BY c.created`, uid);
+    return rows.map(r => {
+      const mem = this.all(`SELECT u.id,u.name,u.uname,m.role FROM members m JOIN users u ON u.id=m.uid WHERE m.camp=? ORDER BY m.joined`, r.id).map(x => ({ id: x.id, name: x.name || x.uname, uname: x.uname, role: x.role }));
+      return { id: r.id, name: r.name, role: r.dm === uid ? 'dm' : 'player', dm: mem.find(x => x.role === 'dm') || null, code: r.dm === uid ? r.code : undefined, members: mem };
+    });
+  }
+  roleIn(uid, camp) { if (!camp) return null; const r = this.one(`SELECT role FROM members WHERE camp=? AND uid=?`, camp, uid); return r ? r.role : null; }
+  camp(u, op, b) {
+    const id = String(b.id || ''), c = id ? this.one(`SELECT * FROM camps WHERE id=?`, id) : null, isDM = c && c.dm === u.id;
+    const done = () => json({ ok: true, camps: this.camps(u.id), seq: this.curSeq() });
+    if (op === 'create') {
+      const name = String(b.name || '').trim().slice(0, 60) || 'Mi campaña';
+      if (this.all(`SELECT camp FROM members WHERE uid=? AND role='dm'`, u.id).length >= 20) return fail('Llegaste al máximo de 20 campañas como DM.');
+      let code; do { code = mkCode(6); } while (this.one(`SELECT id FROM camps WHERE code=?`, code));
+      const cid = 'c' + rid(8);
+      this.sql.exec(`INSERT INTO camps(id,name,dm,code,created,upd) VALUES(?,?,?,?,?,?)`, cid, name, u.id, code, now(), now());
+      this.sql.exec(`INSERT INTO members(camp,uid,role,joined) VALUES(?,?,'dm',?)`, cid, u.id, now());
+      return json({ ok: true, id: cid, camps: this.camps(u.id), seq: this.curSeq() });
+    }
+    if (op === 'join') {
+      const code = String(b.code || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (this.limited('join:' + u.id)) return fail('Demasiados intentos. Esperá unos minutos.', 429, 'rate');
+      const cc = this.one(`SELECT * FROM camps WHERE code=?`, code);
+      if (!cc) { this.bump('join:' + u.id); return fail('No encontré ninguna campaña con ese código. Revisalo con tu DM.', 404, 'notfound'); }
+      if (cc.dm === u.id) return fail('Ya sos el DM de esa campaña.');
+      if (this.all(`SELECT uid FROM members WHERE camp=?`, cc.id).length >= 30) return fail('La campaña está llena (30 personas).');
+      this.sql.exec(`INSERT OR IGNORE INTO members(camp,uid,role,joined) VALUES(?,?,'player',?)`, cc.id, u.id, now());
+      this.touchCamp(cc.id);
+      return json({ ok: true, id: cc.id, camps: this.camps(u.id), seq: this.curSeq() });
+    }
+    if (!c) return fail('Esa campaña ya no existe.', 404, 'notfound');
+    if (op === 'rename') { if (!isDM) return fail('Solo el DM puede hacer eso.', 403, 'perm'); this.sql.exec(`UPDATE camps SET name=?, upd=? WHERE id=?`, String(b.name || '').trim().slice(0, 60) || c.name, now(), id); this.touchCamp(id); return done(); }
+    if (op === 'code') { if (!isDM) return fail('Solo el DM puede hacer eso.', 403, 'perm'); let code; do { code = mkCode(6); } while (this.one(`SELECT id FROM camps WHERE code=?`, code)); this.sql.exec(`UPDATE camps SET code=? WHERE id=?`, code, id); return done(); }
+    if (op === 'leave' || op === 'kick') {
+      const who = op === 'leave' ? u.id : String(b.uid || '');
+      if (op === 'kick' && !isDM) return fail('Solo el DM puede hacer eso.', 403, 'perm');
+      if (who === c.dm) return fail('El DM no puede salir de su propia campaña; podés borrarla.');
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`DELETE FROM members WHERE camp=? AND uid=?`, id, who);
+        for (const ch of this.all(`SELECT id FROM chars WHERE camp=? AND owner=?`, id, who)) this.sql.exec(`UPDATE chars SET camp=NULL, pcamp=?, seq=? WHERE id=?`, id, this.seq(), ch.id);
+        this.touchCamp(id);
+      });
+      return done();
+    }
+    if (op === 'delete') {
+      if (!isDM) return fail('Solo el DM puede borrar la campaña.', 403, 'perm');
+      this.ctx.storage.transactionSync(() => {
+        for (const ch of this.all(`SELECT id FROM chars WHERE camp=?`, id)) this.sql.exec(`UPDATE chars SET camp=NULL, pcamp=?, seq=? WHERE id=?`, id, this.seq(), ch.id);
+        this.sql.exec(`DELETE FROM members WHERE camp=?`, id);
+        this.sql.exec(`DELETE FROM camps WHERE id=?`, id);
+      });
+      return done();
+    }
+    return fail('Operación desconocida', 404, 'notfound');
+  }
+  touchCamp(id) { this.sql.exec(`UPDATE camps SET upd=? WHERE id=?`, now(), id); }
+
+  /* ----- Fichas de personaje (compartidas dentro de la campaña) ----- */
+  charLevel(uid, ch, roles) {
+    if (ch.owner === uid) return 'full';
+    const r = ch.camp ? roles[ch.camp] : null;
+    if (r === 'dm') return 'full';
+    if (r === 'player') return 'sum';
+    return 'gone';
+  }
+  charJSON(ch, lvl, names) {
+    const head = `"id":${JSON.stringify(ch.id)},"owner":${JSON.stringify(ch.owner)},"ownerName":${JSON.stringify(names[ch.owner] || '')},"camp":${JSON.stringify(ch.camp || null)},"updated":${ch.updated || 0}`;
+    if (lvl === 'gone' || ch.del) return `{${head},"del":1}`;
+    if (lvl === 'full') return `{${head},"lvl":"full","data":${ch.data || 'null'}}`;
+    let d = {}; try { d = JSON.parse(ch.data || '{}') || {}; } catch (e) {}
+    const s = { name: d.name, species: d.species, cls: d.cls, sub: d.sub, level: d.level, color: d.color, player: d.player, portrait: d.portrait };
+    return `{${head},"lvl":"sum","data":${JSON.stringify(s)}}`;
+  }
+  visibleChars(uid, since, top, camps) {
+    const roles = {}; for (const c of camps) roles[c.id] = c.role;
+    const ids = Object.keys(roles), ph = ids.map(() => '?').join(',');
+    const q = `SELECT * FROM chars WHERE seq>? AND seq<=? AND (owner=?${ids.length ? ` OR camp IN (${ph}) OR pcamp IN (${ph})` : ''})`;
+    const rows = this.all(q, since, top, uid, ...ids, ...ids);
+    const names = {}; for (const c of camps) for (const m of c.members) names[m.id] = m.name;
+    const me = this.one(`SELECT name,uname FROM users WHERE id=?`, uid); if (me) names[uid] = me.name || me.uname;
+    const out = [];
+    for (const ch of rows) {
+      if (!names[ch.owner]) { const o = this.one(`SELECT name,uname FROM users WHERE id=?`, ch.owner); names[ch.owner] = o ? (o.name || o.uname) : ''; }
+      const lvl = this.charLevel(uid, ch, roles);
+      if (since === 0 && (lvl === 'gone' || ch.del)) continue;
+      out.push(this.charJSON(ch, lvl, names));
+    }
+    return out;
+  }
+  charsWrite(u, b) {
+    const list = Array.isArray(b.chars) ? b.chars.slice(0, 200) : [], acc = [], rej = [];
+    this.ctx.storage.transactionSync(() => {
+      for (const c of list) {
+        const id = String(c.id || ''); if (!id || id.length > 120) { rej.push({ id, why: 'clave' }); continue; }
+        const ex = this.one(`SELECT * FROM chars WHERE id=?`, id);
+        const camp = c.camp ? String(c.camp) : null; let upd = Number(c.updated) || now();
+        if (ex) {
+          const canEdit = ex.owner === u.id || (ex.camp && this.roleIn(u.id, ex.camp) === 'dm');
+          if (!canEdit) { rej.push({ id, why: 'permiso' }); continue; }
+          if (ex.updated - upd > STALE && !c.del) { acc.push({ id, stale: 1, updated: ex.updated }); continue; }
+          if (upd <= ex.updated) upd = ex.updated + 1;
+          let newCamp = ex.camp;
+          if ((camp || null) !== (ex.camp || null)) {
+            if (camp && !this.roleIn(u.id, camp)) { rej.push({ id, why: 'campaña' }); continue; }
+            if (camp && ex.owner !== u.id && !this.roleIn(ex.owner, camp)) { rej.push({ id, why: 'campaña' }); continue; }
+            newCamp = camp;
+          }
+          const data = c.del ? ex.data : JSON.stringify(c.data ?? {});
+          if (data && data.length > MAX_DOC) { rej.push({ id, why: 'grande' }); continue; }
+          this.sql.exec(`UPDATE chars SET camp=?, pcamp=?, data=?, updated=?, del=?, seq=? WHERE id=?`, newCamp, newCamp !== ex.camp ? ex.camp : ex.pcamp, data, upd, c.del ? 1 : 0, this.seq(), id);
+          acc.push({ id, updated: upd });
+        } else {
+          if (c.del) { acc.push({ id }); continue; }
+          if (camp && !this.roleIn(u.id, camp)) { rej.push({ id, why: 'campaña' }); continue; }
+          const data = JSON.stringify(c.data ?? {});
+          if (data.length > MAX_DOC) { rej.push({ id, why: 'grande' }); continue; }
+          this.sql.exec(`INSERT INTO chars(id,owner,camp,pcamp,data,updated,del,seq) VALUES(?,?,?,NULL,?,?,0,?)`, id, u.id, camp, data, upd, this.seq());
+          acc.push({ id, updated: upd });
+        }
+      }
+    });
+    return json({ ok: true, acc, rej, seq: this.curSeq() });
+  }
+  claim(u, b) {
+    const ch = this.one(`SELECT * FROM chars WHERE id=?`, String(b.id || ''));
+    if (!ch || ch.del || !ch.camp) return fail('Esa ficha ya no está disponible.', 404, 'notfound');
+    if (this.roleIn(u.id, ch.camp) !== 'player') return fail('Tenés que estar en la campaña para tomar esa ficha.', 403, 'perm');
+    const c = this.one(`SELECT dm FROM camps WHERE id=?`, ch.camp);
+    if (!c || ch.owner !== c.dm) return fail('Esa ficha ya tiene jugador.', 409, 'taken');
+    this.sql.exec(`UPDATE chars SET owner=?, seq=? WHERE id=?`, u.id, this.seq(), ch.id);
+    return json({ ok: true, seq: this.curSeq() });
+  }
+}
