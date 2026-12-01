@@ -1,5 +1,5 @@
 /* ===== Capa de efectos: fondo en GPU, transiciones, dado 3D, rueda de mando y combate cinematográfico ===== */
-const FX={q:lsGet('oz:fxq','auto'),auto:false,booted:false,mx:.5,my:.5,px:innerWidth/2,py:innerHeight/2,get low(){ return reduced||this.q==='bajo'||(this.q==='auto'&&this.auto); }};
+const FX={q:(q=>q==='alto'?'alto':'bajo')(lsGet('oz:fxq','bajo')),auto:false,booted:false,mx:.5,my:.5,px:innerWidth/2,py:innerHeight/2,get low(){ return reduced||this.q==='bajo'||(this.q==='auto'&&this.auto); }};
 const fxApply=()=>{ document.documentElement.dataset.fx=FX.low?'low':'high'; };
 function fxLabel(){ const b=$('#fxq'); if(b) b.textContent='Efectos: '+(FX.q==='auto'?(FX.auto?'automáticos (reducidos)':'automáticos'):FX.q==='alto'?'altos':'bajos'); }
 fxApply();

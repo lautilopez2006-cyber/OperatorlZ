@@ -1,18 +1,22 @@
 /* ===== Navegación ===== */
 const ROUTES={
- mesa:{t:'Mesa del DM',s:'Tu centro de mando',i:'mesa',sec:'Jugar'},
- combate:{t:'Combate',s:'Iniciativa, PG y estados',i:'swords',sec:'Jugar'},
+ mesa:{t:'Inicio',s:'Tu mesa de DM',i:'mesa',sec:'Partida'},
+ combate:{t:'Combate',s:'Iniciativa, PG y estados',i:'swords',sec:'Partida'},
+ campana:{t:'Campañas',s:'Invitá a tus jugadores',i:'flag',sec:'Campaña'},
  personajes:{t:'Personajes',s:'El grupo de jugadores',i:'users',sec:'Campaña'},
  pnj:{t:'PNJ',s:'Personajes no jugadores',i:'mask',sec:'Campaña'},
  mapas:{t:'Mapas',s:'Global, nacional y mínimo',i:'map',sec:'Campaña'},
- wiki:{t:'Wiki',s:'Todo el material reunido',i:'compass',sec:'Wiki'},
- bestiario:{t:'Monstruos',s:'Oficiales, expansiones y homebrew',i:'skull',sec:'Wiki'},
- hechizos:{t:'Hechizos',s:'Del truco al nivel 9',i:'wand',sec:'Wiki'},
- especies:{t:'Especies',s:'Razas jugables',i:'leaf',sec:'Wiki'},
- clases:{t:'Clases',s:'Rasgos por nivel y subclases',i:'shield',sec:'Wiki'},
- dotes:{t:'Dotes',s:'De origen, generales y épicas',i:'star',sec:'Wiki'},
- reglas:{t:'Reglas',s:'Condiciones y consulta rápida',i:'scale',sec:'Wiki'},
- biblioteca:{t:'Manuales',s:'Tus PDF, legibles y buscables',i:'book',sec:'Wiki'}
+ jugador:{t:'Mis personajes',s:'Tus fichas y campañas',i:'user',sec:'Jugador'},
+ wiki:{t:'Compendio',s:'Monstruos, hechizos, clases y reglas',i:'compass',sec:'Consulta'},
+ bestiario:{t:'Monstruos',s:'Oficiales, expansiones y homebrew',i:'skull',sec:'Wiki',parent:'wiki'},
+ hechizos:{t:'Hechizos',s:'Del truco al nivel 9',i:'wand',sec:'Wiki',parent:'wiki'},
+ especies:{t:'Especies',s:'Razas jugables',i:'leaf',sec:'Wiki',parent:'wiki'},
+ clases:{t:'Clases',s:'Rasgos por nivel y subclases',i:'shield',sec:'Wiki',parent:'wiki'},
+ dotes:{t:'Dotes',s:'De origen, generales y épicas',i:'star',sec:'Wiki',parent:'wiki'},
+ reglas:{t:'Reglas',s:'Condiciones y consulta rápida',i:'scale',sec:'Wiki',parent:'wiki'},
+ biblioteca:{t:'Manuales',s:'Tus PDF, legibles y buscables',i:'book',sec:'Consulta'},
+ ficha:{t:'Ficha',s:'Hoja de personaje',i:'user',sec:'Jugador',hide:true},
+ unirse:{t:'Unirse',s:'Invitación a una campaña',i:'flag',sec:'Jugador',hide:true}
 };
 I.compass=ic('<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>');
 I.leaf=ic('<path d="M5 19c0-8 6-14 15-14 0 9-6 15-14 15"/><path d="M5 19 13 11"/>');
@@ -76,9 +80,10 @@ function counts(){
 }
 function refreshView(c){ if(viewDeps.includes(c)&&!(document.activeElement&&$('#view').contains(document.activeElement)&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))) render(true); }
 function render(soft){
- const h=location.hash.slice(1); route=ROUTES[h]?h:'mesa';
- $$('.nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===route));
- $$('.tabbar [data-t]').forEach(a=>a.classList.toggle('on',a.dataset.t===route||(a.dataset.t==='wiki'&&ROUTES[route].sec==='Wiki')));
+ const parts=location.hash.slice(1).split('/'), h=decodeURIComponent(parts[0]||''); FICHA.arg=decodeURIComponent(parts.slice(1).join('/')); if(h==='ficha') FICHA.id=FICHA.arg;
+ route=ROUTES[h]?h:homeRoute(); const navKey=ROUTES[route].parent||(route==='ficha'?(Camp.isMine(Store.data.characters[FICHA.id]||{})?'jugador':'personajes'):route==='unirse'?'jugador':route);
+ $$('.nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===navKey));
+ $$('.tabbar [data-t]').forEach(a=>a.classList.toggle('on',a.dataset.t===navKey));
  $('#ttl').textContent=ROUTES[route].t; $('#sub').textContent=ROUTES[route].s; document.title='OperatorlZ · '+ROUTES[route].t;
  if(cleanup){ try{cleanup()}catch(e){} cleanup=null; }
  const v=$('#view'); v.onclick=null;
@@ -219,7 +224,7 @@ function bindEntry(b,k,x){
 /* ===== Buscador global ===== */
 function searchIndex(){
  const it=[];
- for(const [k,r] of Object.entries(ROUTES)) it.push({g:'Secciones',t:r.t,s:r.s,a:()=>go(k)});
+ for(const [k,r] of Object.entries(ROUTES)) if(!r.hide) it.push({g:'Secciones',t:r.t,s:r.s,a:()=>go(k)});
  for(const m of allMonsterEntries()) it.push({g:'Monstruos',t:m.name,s:`${m.en||''} · VD ${m.cr}`,tag:m,a:()=>openEntry('monster',m.id)});
  for(const x of allSpells()) it.push({g:'Hechizos',t:x.name,s:`${x.en} · ${x.level?'Nv '+x.level:'Truco'}`,tag:x,a:()=>openEntry('spell',x.id)});
  for(const x of allSpecies()) it.push({g:'Especies',t:x.name,s:x.en,tag:x,a:()=>openEntry('species',x.id)});
@@ -228,7 +233,7 @@ function searchIndex(){
  for(const f of allFeats()) it.push({g:'Dotes',t:f.name,s:f.en,tag:f,a:()=>openEntry('feat',f.id)});
  CONDITIONS.forEach((c,i)=>it.push({g:'Reglas',t:c[0],s:'Condición',a:()=>openEntry('cond',String(i))}));
  for(const [sec,list] of RULES) for(const [n] of list) it.push({g:'Reglas',t:n,s:sec,a:()=>go('reglas')});
- for(const c of Store.list('characters')) it.push({g:'Campaña',t:c.name||'Sin nombre',s:'Personaje',a:()=>editPC(c)});
+ for(const c of Store.listAll('characters')) if(c._lvl!=='sum') it.push({g:'Campaña',t:c.name||'Sin nombre',s:'Personaje'+(c.ownerName&&Auth.on&&c.owner!==Auth.user.id?' · '+c.ownerName:''),a:()=>go('ficha/'+c.id)});
  for(const n of Store.list('npcs')) it.push({g:'Campaña',t:n.name||'Sin nombre',s:'PNJ · '+(n.role||''),a:()=>editNPC(n)});
  for(const m of Store.list('maps')) it.push({g:'Campaña',t:m.name,s:'Mapa '+((typeof SLV!=='undefined'&&SLV[m.level])?SLV[m.level].n:(LEVELS[m.level]||{name:m.level}).name).toLowerCase()+' · '+planeById(m.plane||'material').name,a:()=>{ if((m.plane||'material')!==curPlane) applyPlane(m.plane||'material',true); if(m.v){ SD.openId=m.id; lsSet('oz:stOpen',m.id); MS.classic=false; } else { MS.classic=true; MS.open=m.id; } go('mapas'); }});
  for(const m of Store.list('manuals')) it.push({g:'Campaña',t:m.title,s:'Manual',a:()=>{ LB.open=m.id; LB.page=0; go('biblioteca'); }});

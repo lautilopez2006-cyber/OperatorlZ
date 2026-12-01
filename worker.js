@@ -357,14 +357,18 @@ export class OzDB extends DurableObject {
             if (camp && ex.owner !== u.id && !this.roleIn(ex.owner, camp)) { rej.push({ id, why: 'campaña' }); continue; }
             newCamp = camp;
           }
-          const data = c.del ? ex.data : JSON.stringify(c.data ?? {});
+          let data = ex.data;
+          if (!c.del) {
+            if (c.patch && typeof c.patch === 'object') { let base = {}; try { base = JSON.parse(ex.data || '{}') || {}; } catch (e) {} Object.assign(base, c.patch); for (const k of (Array.isArray(c.unset) ? c.unset : [])) delete base[k]; data = JSON.stringify(base); }
+            else data = JSON.stringify(c.data ?? {});
+          }
           if (data && data.length > MAX_DOC) { rej.push({ id, why: 'grande' }); continue; }
           this.sql.exec(`UPDATE chars SET camp=?, pcamp=?, data=?, updated=?, del=?, seq=? WHERE id=?`, newCamp, newCamp !== ex.camp ? ex.camp : ex.pcamp, data, upd, c.del ? 1 : 0, this.seq(), id);
           acc.push({ id, updated: upd });
         } else {
           if (c.del) { acc.push({ id }); continue; }
           if (camp && !this.roleIn(u.id, camp)) { rej.push({ id, why: 'campaña' }); continue; }
-          const data = JSON.stringify(c.data ?? {});
+          const data = JSON.stringify(c.data ?? c.patch ?? {});
           if (data.length > MAX_DOC) { rej.push({ id, why: 'grande' }); continue; }
           this.sql.exec(`INSERT INTO chars(id,owner,camp,pcamp,data,updated,del,seq) VALUES(?,?,?,NULL,?,?,0,?)`, id, u.id, camp, data, upd, this.seq());
           acc.push({ id, updated: upd });
