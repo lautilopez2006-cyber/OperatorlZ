@@ -1,0 +1,325 @@
+/* ===== Reglas para la ficha de personaje (2024 y expansiones) =====
+   Datos mecánicos y resúmenes propios. Todo se calcula en charRules(c). */
+const AB_KEYS=['str','dex','con','int','wis','cha'];
+const AB_SHORT={str:'FUE',dex:'DES',con:'CON',int:'INT',wis:'SAB',cha:'CAR'};
+const AB_NAME={str:'Fuerza',dex:'Destreza',con:'Constitución',int:'Inteligencia',wis:'Sabiduría',cha:'Carisma'};
+const AB_BY_NAME={Fuerza:'str',Destreza:'dex',Constitución:'con',Inteligencia:'int',Sabiduría:'wis',Carisma:'cha'};
+const SK_NAME=Object.fromEntries(SKILLS.map(([k,n])=>[k,n]));
+const SK_BY_NAME=Object.fromEntries(SKILLS.map(([k,n])=>[n,k]));
+const ALL_SK=SKILLS.map(s=>s[0]);
+const sgn=n=>(n>=0?'+':'−')+Math.abs(n);
+const mtr=n=>String(Math.round(n*10)/10).replace('.',',')+' m';
+
+/* ---- Armas: id|nombre|categoría(s/m)+tipo(c cuerpo a cuerpo, d distancia)|daño|tipo de daño|propiedades|versátil|maestría|alcance ---- */
+const WEAPON_SRC=`garrote|Garrote|sc|1d4|contundente|l||Ralentizar|
+daga|Daga|sc|1d4|perforante|flt||Mella|6/18 m
+granclava|Gran clava|sc|1d8|contundente|2||Empujar|
+hachamano|Hacha de mano|sc|1d6|cortante|lt||Vejar|6/18 m
+jabalina|Jabalina|sc|1d6|perforante|t||Ralentizar|9/36 m
+martilloligero|Martillo ligero|sc|1d4|contundente|lt||Mella|6/18 m
+maza|Maza|sc|1d6|contundente|||Debilitar|
+baston|Bastón|sc|1d6|contundente|v|1d8|Derribar|
+hoz|Hoz|sc|1d4|cortante|l||Mella|
+lanza|Lanza|sc|1d6|perforante|tv|1d8|Debilitar|6/18 m
+dardo|Dardo|sd|1d4|perforante|ft||Vejar|6/18 m
+ballestaligera|Ballesta ligera|sd|1d8|perforante|aL2||Ralentizar|24/96 m
+arcocorto|Arco corto|sd|1d6|perforante|a2||Vejar|24/96 m
+honda|Honda|sd|1d4|contundente|a||Ralentizar|9/36 m
+hachabatalla|Hacha de batalla|mc|1d8|cortante|v|1d10|Derribar|
+mangual|Mangual|mc|1d8|contundente|||Debilitar|
+guja|Guja|mc|1d10|cortante|hr2||Rozar|
+granhacha|Gran hacha|mc|1d12|cortante|h2||Hendir|
+espadon|Espadón|mc|2d6|cortante|h2||Rozar|
+alabarda|Alabarda|mc|1d10|cortante|hr2||Hendir|
+lanzacab|Lanza de caballería|mc|1d10|perforante|hr2||Derribar|
+espadalarga|Espada larga|mc|1d8|cortante|v|1d10|Debilitar|
+mazo|Mazo|mc|2d6|contundente|h2||Derribar|
+lucero|Lucero del alba|mc|1d8|perforante|||Debilitar|
+pica|Pica|mc|1d10|perforante|hr2||Empujar|
+estoque|Estoque|mc|1d8|perforante|f||Vejar|
+cimitarra|Cimitarra|mc|1d6|cortante|fl||Mella|
+espadacorta|Espada corta|mc|1d6|perforante|fl||Vejar|
+tridente|Tridente|mc|1d8|perforante|tv|1d10|Derribar|6/18 m
+picoguerra|Pico de guerra|mc|1d8|perforante|v|1d10|Debilitar|
+martilloguerra|Martillo de guerra|mc|1d8|contundente|v|1d10|Empujar|
+latigo|Látigo|mc|1d4|cortante|fr||Ralentizar|
+cerbatana|Cerbatana|md|1|perforante|aL||Vejar|7,5/30 m
+ballestamano|Ballesta de mano|md|1d6|perforante|alL||Vejar|9/36 m
+ballestapesada|Ballesta pesada|md|1d10|perforante|ahL2||Empujar|30/120 m
+arcolargo|Arco largo|md|1d8|perforante|ah2||Ralentizar|45/180 m
+mosquete|Mosquete|md|1d12|perforante|aL2||Ralentizar|12/36 m
+pistola|Pistola|md|1d10|perforante|aL||Vejar|9/27 m`;
+const WEAPONS=Object.fromEntries(WEAPON_SRC.split('\n').map(l=>{ const [id,name,ck,dmg,type,p,vers,mastery,range]=l.split('|'); return [id,{id,name,cat:ck[0],kind:ck[1],dmg,type,props:p,vers,mastery,range}]; }));
+const PROP_NAME={f:'Sutil',l:'Ligera',h:'Pesada',2:'A dos manos',r:'Alcance',t:'Arrojadiza',a:'Munición',L:'Recarga',v:'Versátil'};
+const MASTERY={Hendir:'Si impactás, podés hacer un segundo ataque a otra criatura a 1,5 m del objetivo (sin sumar el modificador al daño). Una vez por turno.',
+ Mella:'El ataque extra con la otra arma ligera forma parte de la acción de Atacar, no gasta tu acción adicional. Una vez por turno.',
+ Empujar:'Si impactás, empujás al objetivo hasta 3 m si es Grande o menor.',
+ Debilitar:'Si impactás, el objetivo tiene desventaja en su próxima tirada de ataque antes de tu siguiente turno.',
+ Ralentizar:'Si impactás y hacés daño, la velocidad del objetivo baja 3 m hasta tu próximo turno.',
+ Derribar:'Si impactás, el objetivo hace una salvación de Constitución (CD 8 + mod. del ataque + competencia) o queda derribado.',
+ Vejar:'Si impactás y hacés daño, tenés ventaja en tu próximo ataque contra esa criatura antes del final de tu siguiente turno.',
+ Rozar:'Si fallás, igual hacés daño igual al modificador de característica del ataque.'};
+
+/* ---- Armaduras ---- */
+const ARMOR={
+ acolchada:{name:'Acolchada',t:'l',ac:11,max:99,sig:1}, cuero:{name:'Cuero',t:'l',ac:11,max:99}, tachonado:{name:'Cuero tachonado',t:'l',ac:12,max:99},
+ pieles:{name:'Pieles',t:'m',ac:12,max:2}, camisote:{name:'Camisote de mallas',t:'m',ac:13,max:2}, escamas:{name:'Cota de escamas',t:'m',ac:14,max:2,sig:1}, coraza:{name:'Coraza',t:'m',ac:14,max:2}, media:{name:'Media armadura',t:'m',ac:15,max:2,sig:1},
+ anillas:{name:'Cota de anillas',t:'h',ac:14,max:0,sig:1}, malla:{name:'Cota de mallas',t:'h',ac:16,max:0,str:13,sig:1}, bandas:{name:'Armadura de bandas',t:'h',ac:17,max:0,str:15,sig:1}, placas:{name:'Armadura de placas',t:'h',ac:18,max:0,str:15,sig:1}};
+const ARMOR_T={l:'ligera',m:'intermedia',h:'pesada'};
+
+/* ---- Trasfondos 2024: características | dote de origen | habilidades | herramienta ---- */
+const BACKGROUNDS=Object.fromEntries(`Acólito|int,wis,cha|Iniciado en la magia (Clérigo)|insi,reli|Útiles de calígrafo
+Artesano|str,dex,int|Artesano|inve,pers|Herramientas de artesano (una)
+Charlatán|dex,con,cha|Habilidoso|enga,mano|Kit de falsificación
+Criminal|dex,con,int|Alerta|mano,sigi|Herramientas de ladrón
+Animador|str,dex,cha|Músico|acro,perf|Instrumento musical (uno)
+Granjero|str,con,wis|Duro|anim,natu|Herramientas de carpintero
+Guardia|str,int,wis|Alerta|atle,perc|Juego (uno)
+Guía|dex,con,wis|Iniciado en la magia (Druida)|sigi,surv|Herramientas de cartógrafo
+Ermitaño|con,wis,cha|Curandero|medi,reli|Kit de herboristería
+Mercader|con,int,cha|Afortunado|anim,pers|Herramientas de navegante
+Noble|str,int,cha|Habilidoso|hist,pers|Juego (uno)
+Sabio|con,int,wis|Iniciado en la magia (Mago)|arca,hist|Útiles de calígrafo
+Marinero|str,dex,wis|Atacante salvaje|acro,perc|Herramientas de navegante
+Escriba|dex,int,wis|Habilidoso|inve,perc|Útiles de calígrafo
+Soldado|str,dex,con|Atacante salvaje|atle,inti|Juego (uno)
+Vagabundo|dex,wis,cha|Afortunado|insi,sigi|Herramientas de ladrón`.split('\n').map(l=>{ const [n,ab,feat,sk,tool]=l.split('|'); return [n,{name:n,ab:ab.split(','),feat,sk:sk.split(','),tool}]; }));
+const ORIGIN_FEATS=['Alerta','Artesano','Curandero','Afortunado','Iniciado en la magia (Clérigo)','Iniciado en la magia (Druida)','Iniciado en la magia (Mago)','Músico','Atacante salvaje','Habilidoso','Pendenciero de taberna','Duro'];
+const featDesc=n=>{ const base=String(n||'').replace(/\s*\(.*\)$/,''); const f=FEATS.find(x=>x[0]===base); return f?f[4]:''; };
+
+/* ---- Estilos de combate (resumen propio) ---- */
+const FIGHT_STYLES={
+ 'Arquería':'+2 a las tiradas de ataque con armas a distancia.',
+ 'Defensa':'+1 a la CA mientras llevás armadura.',
+ 'Duelo':'+2 al daño con un arma cuerpo a cuerpo en una mano si no empuñás otra arma.',
+ 'Combate con armas grandes':'Con armas a dos manos o versátiles a dos manos, los 1 y 2 en los dados de daño cuentan como 3.',
+ 'Combate con dos armas':'Sumás el modificador de característica al daño del ataque extra con arma ligera.',
+ 'Protección':'Con escudo, como reacción imponés desventaja a un ataque contra un aliado a 1,5 m.',
+ 'Lucha a ciegas':'Vista ciega a 3 m.',
+ 'Interceptación':'Reacción: reducís el daño a un aliado a 1,5 m en 1d10 + tu competencia.',
+ 'Armas arrojadizas':'+2 al daño al lanzar un arma arrojadiza.',
+ 'Lucha sin armas':'Golpe sin armas 1d6 + Fue (1d8 si no empuñás armas ni escudo); 1d4 al inicio de tu turno a quien tengas agarrado.',
+ 'Guerrero bendecido':'Aprendés dos trucos de clérigo; usan Carisma.',
+ 'Guerrero druídico':'Aprendés dos trucos de druida; usan Sabiduría.'};
+const STYLE_LIST={Guerrero:Object.keys(FIGHT_STYLES).slice(0,10),Paladín:[...Object.keys(FIGHT_STYLES).slice(0,10),'Guerrero bendecido'],Explorador:[...Object.keys(FIGHT_STYLES).slice(0,10),'Guerrero druídico']};
+
+/* ---- Reglas por clase ---- */
+const FULL_SLOTS=[[2],[3],[4,2],[4,3],[4,3,2],[4,3,3],[4,3,3,1],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,2],[4,3,3,3,2,1],[4,3,3,3,2,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1,1],[4,3,3,3,3,1,1,1,1],[4,3,3,3,3,2,1,1,1],[4,3,3,3,3,2,2,1,1]];
+const HALF_SLOTS=[[2],[2],[3],[3],[4,2],[4,2],[4,3],[4,3],[4,3,2],[4,3,2],[4,3,3],[4,3,3],[4,3,3,1],[4,3,3,1],[4,3,3,2],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,1],[4,3,3,3,2],[4,3,3,3,2]];
+const PACT=[[1,1],[2,1],[2,2],[2,2],[2,3],[2,3],[2,4],[2,4],[2,5],[2,5],[3,5],[3,5],[3,5],[3,5],[3,5],[3,5],[4,5],[4,5],[4,5],[4,5]];
+const PREP_FULL=[4,5,6,7,9,10,11,12,14,15,16,16,17,17,18,18,19,20,21,22];
+const PREP_HALF=[2,3,4,5,6,6,7,7,9,9,10,10,11,11,12,12,14,14,15,15];
+const byLvl=(arr,l)=>arr[clamp(l,1,20)-1];
+const tiers=(a,b,c)=>l=>l>=10?c:l>=4?b:a;
+const CLASS_RULES={
+ 'Bárbaro':{sk:[2,['anim','atle','inti','natu','perc','surv']],wpn:'all',arm:'lms',mastery:1,unarm:'con',order:['str','con','dex','wis','cha','int'],
+  equip:{w:['granhacha','hachamano'],items:[['Hachas de mano',4],['Paquete de explorador',1]],gp:15}},
+ 'Bardo':{sk:[3,ALL_SK],wpn:'simple',arm:'l',cast:'full',cantrips:tiers(2,3,4),prep:PREP_FULL,exp:l=>l>=9?4:l>=2?2:0,expFrom:'Pericia (Bardo)',order:['cha','dex','con','wis','int','str'],
+  equip:{armor:'cuero',w:['daga','daga'],items:[['Instrumento musical',1],['Paquete de artista',1]],gp:19}},
+ 'Clérigo':{sk:[2,['hist','insi','medi','pers','reli']],wpn:'simple',arm:'lms',cast:'full',cantrips:tiers(3,4,5),prep:PREP_FULL,order:['wis','con','str','dex','cha','int'],
+  choice:{lvl:1,name:'Orden divina',opts:{Protector:'Entrenamiento con armas marciales y armadura pesada.',Taumaturgo:'Un truco de clérigo extra y sumás tu mod. de Sabiduría (mínimo +1) a Arcanos y Religión.'}},
+  equip:{armor:'camisote',shield:1,w:['maza'],items:[['Símbolo sagrado',1],['Paquete de sacerdote',1]],gp:7}},
+ 'Druida':{sk:[2,['arca','anim','insi','medi','natu','perc','reli','surv']],wpn:'simple',arm:'ls',cast:'full',cantrips:tiers(2,3,4),prep:PREP_FULL,order:['wis','con','dex','int','cha','str'],langs:'Druídico',
+  choice:{lvl:1,name:'Orden primigenia',opts:{Mago:'Un truco de druida extra y sumás tu mod. de Sabiduría (mínimo +1) a Arcanos y Naturaleza.',Guardián:'Entrenamiento con armas marciales y armadura intermedia.'}},
+  equip:{armor:'cuero',shield:1,w:['hoz','baston'],items:[['Foco druídico (el bastón)',1],['Paquete de explorador',1],['Kit de herboristería',1]],gp:9}},
+ 'Guerrero':{sk:[2,['acro','anim','atle','hist','insi','inti','pers','perc','surv']],wpn:'all',arm:'lmhs',mastery:1,style:1,order:['str','con','dex','wis','cha','int'],
+  equip:{armor:'malla',w:['espadon','mangual','jabalina'],items:[['Jabalinas',8],['Paquete de explorador de mazmorras',1]],gp:4}},
+ 'Monje':{sk:[2,['acro','atle','hist','insi','reli','sigi']],wpn:'monk',arm:'',unarm:'wis',monk:1,order:['dex','wis','con','str','int','cha'],
+  equip:{w:['lanza','daga'],items:[['Dagas',5],['Herramientas de artesano o instrumento',1],['Paquete de explorador',1]],gp:11}},
+ 'Paladín':{sk:[2,['atle','insi','inti','medi','pers','reli']],wpn:'all',arm:'lmhs',mastery:1,style:2,cast:'half',prep:PREP_HALF,order:['str','cha','con','wis','dex','int'],
+  equip:{armor:'malla',shield:1,w:['espadalarga','jabalina'],items:[['Jabalinas',6],['Símbolo sagrado',1],['Paquete de sacerdote',1]],gp:9}},
+ 'Explorador':{sk:[3,['anim','atle','insi','inve','natu','perc','sigi','surv']],wpn:'all',arm:'lms',mastery:1,style:2,cast:'half',prep:PREP_HALF,exp:l=>l>=9?3:l>=2?1:0,expFrom:'Explorador experto',order:['dex','wis','con','str','int','cha'],
+  equip:{armor:'tachonado',w:['cimitarra','espadacorta','arcolargo'],items:[['Flechas',20],['Carcaj',1],['Foco druídico (ramita de muérdago)',1],['Paquete de explorador',1]],gp:7}},
+ 'Pícaro':{sk:[4,['acro','atle','enga','insi','inti','inve','perc','pers','mano','sigi']],wpn:'rogue',arm:'l',mastery:1,exp:l=>l>=6?4:2,expFrom:'Pericia (Pícaro)',order:['dex','con','int','wis','cha','str'],langs:'Jerga de ladrones',
+  equip:{armor:'cuero',w:['daga','espadacorta','arcocorto'],items:[['Dagas',2],['Flechas',20],['Carcaj',1],['Herramientas de ladrón',1],['Paquete de ladrón',1]],gp:8}},
+ 'Hechicero':{sk:[2,['arca','enga','insi','inti','pers','reli']],wpn:'simple',arm:'',cast:'full',cantrips:tiers(4,5,6),prep:[2,4,6,7,9,10,11,12,14,15,16,16,17,17,18,18,19,20,21,22],order:['cha','con','dex','wis','int','str'],
+  equip:{w:['lanza','daga'],items:[['Dagas',2],['Foco arcano (cristal)',1],['Paquete de explorador de mazmorras',1]],gp:28}},
+ 'Brujo':{sk:[2,['arca','enga','hist','inti','inve','natu','reli']],wpn:'simple',arm:'l',cast:'pact',cantrips:tiers(2,3,4),prep:[2,3,4,5,6,7,8,9,10,10,11,11,12,12,13,13,14,14,15,15],order:['cha','con','dex','wis','int','str'],
+  choice:{lvl:1,name:'Invocaciones sobrenaturales',free:1,count:l=>l>=18?10:l>=15?9:l>=12?8:l>=9?7:l>=7?6:l>=5?5:l>=2?3:1},
+  equip:{armor:'cuero',w:['hoz','daga'],items:[['Dagas',2],['Foco arcano (orbe)',1],['Libro de saber oculto',1],['Paquete de erudito',1]],gp:15}},
+ 'Mago':{sk:[2,['arca','hist','insi','inve','medi','natu','reli']],wpn:'simple',arm:'',cast:'full',cantrips:tiers(3,4,5),prep:[4,5,6,7,9,10,11,12,14,15,16,16,17,18,19,21,22,23,24,25],order:['int','con','dex','wis','cha','str'],
+  equip:{w:['daga'],items:[['Dagas',2],['Foco arcano (bastón)',1],['Túnica',1],['Libro de conjuros',1],['Paquete de erudito',1]],gp:5}}
+};
+const SPELL_LETTER={Bardo:'Bardo',Clérigo:'Clérigo',Druida:'Druida',Paladín:'Paladín',Explorador:'Explorador',Hechicero:'Hechicero',Brujo:'Brujo',Mago:'Mago'};
+
+/* ---- Especies: 2024 y expansiones (resúmenes propios) ----
+   id: nombre, tipo, tamaño, velocidades {w,s,f,c} en metros, rasgos, opciones */
+const SPECIES_RULES={
+ 'Aasimar':{type:'Humanoide',size:'Mediano o Pequeño',spd:{w:9},dv:18},
+ 'Dracónido':{type:'Humanoide',size:'Mediano',spd:{w:9},dv:18,lin:{name:'Ascendencia dracónica',opts:{Negro:'ácido',Azul:'rayo',Latón:'fuego',Bronce:'rayo',Cobre:'ácido',Oro:'fuego',Verde:'veneno',Rojo:'fuego',Plata:'frío',Blanco:'frío'},fmt:(k,v)=>`Dragón ${k.toLowerCase()}: aliento y resistencia de ${v}.`}},
+ 'Enano':{type:'Humanoide',size:'Mediano',spd:{w:9},dv:36,hpLvl:1},
+ 'Elfo':{type:'Humanoide',size:'Mediano',spd:{w:9},dv:18,skOpt:[1,['insi','perc','surv'],'Sentidos agudos (Elfo)'],
+  lin:{name:'Linaje élfico',opts:{'Drow':'Visión en la oscuridad 36 m y el truco Luces danzantes; Fuego feérico a nivel 3 y Oscuridad a nivel 5.','Alto elfo':'El truco Prestidigitación (podés cambiarlo tras un descanso largo); Detectar magia a nivel 3 y Paso brumoso a nivel 5.','Elfo de los bosques':'Velocidad 10,5 m y el truco Druidismo; Zancada prodigiosa a nivel 3 y Pasar sin rastro a nivel 5.'}}},
+ 'Gnomo':{type:'Humanoide',size:'Pequeño',spd:{w:9},dv:18,lin:{name:'Linaje gnomo',opts:{'Gnomo de los bosques':'El truco Ilusión menor y Hablar con los animales siempre preparado.','Gnomo de las rocas':'Los trucos Reparar y Prestidigitación; podés armar pequeños mecanismos.'}}},
+ 'Goliat':{type:'Humanoide',size:'Mediano',spd:{w:10.5},lin:{name:'Ascendencia gigante',opts:{Nube:'Paso de nube: teletransporte de 9 m como acción adicional.',Fuego:'Quemadura de fuego: +1d10 de fuego al impactar.',Escarcha:'Frío de escarcha: +1d6 de frío y −3 m de velocidad al objetivo.',Colina:'Caída de colina: derribás a una criatura Grande o menor al impactar.',Piedra:'Aguante de piedra: reacción para reducir el daño 1d12 + Con.',Tormenta:'Trueno de tormenta: reacción, 1d8 de trueno a quien te dañe a 18 m.'},fmt:(k,v)=>v+' Usos = competencia por descanso largo.'}},
+ 'Mediano':{type:'Humanoide',size:'Pequeño',spd:{w:9}},
+ 'Humano':{type:'Humanoide',size:'Mediano o Pequeño',spd:{w:9},skOpt:[1,ALL_SK,'Habilidoso (Humano)'],feat2:1},
+ 'Orco':{type:'Humanoide',size:'Mediano',spd:{w:9},dv:36},
+ 'Tiefling':{type:'Humanoide',size:'Mediano o Pequeño',spd:{w:9},dv:18,lin:{name:'Legado infernal',opts:{Abisal:'Resistencia al veneno y el truco Rociada venenosa; Rayo debilitante a nivel 3 y Apresar a nivel 5.',Ctónico:'Resistencia necrótica y el truco Toque helado; Falsa vida a nivel 3 y Rayo debilitante a nivel 5.',Infernal:'Resistencia al fuego y el truco Descarga de fuego; Reprensión infernal a nivel 3 y Oscuridad a nivel 5.'}}},
+ 'Aarakocra':{type:'Humanoide',size:'Mediano',spd:{w:9,f:9},noArmor:'mh',traits:[['Vuelo','Velocidad de vuelo igual a la de caminar; no podés volar con armadura intermedia o pesada.'],['Garras','Tus golpes sin armas hacen 1d6 cortante.'],['Viento','Desde nivel 3 lanzás Ráfaga de viento una vez por descanso largo (o con espacios).']]},
+ 'Osgo':{type:'Humanoide',size:'Mediano',spd:{w:9},dv:18,sk:['sigi'],traits:[['Ascendencia feérica','Ventaja en salvaciones para evitar o terminar el estado hechizado.'],['Brazos largos','En tu turno, tu alcance cuerpo a cuerpo es 1,5 m mayor.'],['Constitución poderosa','Contás como un tamaño más grande para cargar y empujar.'],['Ataque sorpresa','Si impactás a una criatura sorprendida, +2d6 de daño (una vez por combate).'],['Sigiloso','Competencia en Sigilo.']]},
+ 'Centauro':{type:'Feérico',size:'Mediano',spd:{w:12},skOpt:[1,['anim','medi','natu','surv'],'Afinidad natural (Centauro)'],traits:[['Carga','Si te movés 9 m en línea recta y atacás cuerpo a cuerpo, podés patear con las pezuñas como acción adicional.'],['Pezuñas','Ataque natural: 1d6 + Fue contundente.'],['Equino','Contás como un tamaño más grande para cargar; trepar te cuesta 1,2 m extra por cada 30 cm.']]},
+ 'Cambiante':{type:'Feérico',size:'Mediano o Pequeño',spd:{w:9},skOpt:[2,['enga','insi','inti','perf','pers'],'Instintos cambiantes'],traits:[['Cambiar de forma','Acción: cambiás tu apariencia y tu voz; ventaja en Carisma para pasar desapercibido.']]},
+ 'Gnomo de las profundidades':{type:'Humanoide',size:'Pequeño',spd:{w:9},dv:36,traits:[['Astucia gnoma','Ventaja en salvaciones de Inteligencia, Sabiduría y Carisma.'],['Magia de las profundidades','Disfrazarse a nivel 3 y Pasar sin rastro a nivel 5, una vez por descanso largo cada uno.'],['Camuflaje de la Infraoscuridad','Ventaja en Sigilo; usos = competencia por descanso largo.']]},
+ 'Duergar':{type:'Humanoide',size:'Mediano',spd:{w:9},dv:36,traits:[['Magia duergar','Agrandar/reducir a nivel 3 e Invisibilidad a nivel 5, una vez por descanso largo cada uno.'],['Resiliencia enana','Resistencia al veneno y ventaja contra quedar envenenado.'],['Fortaleza psiónica','Ventaja contra hechizado y aturdido.']]},
+ 'Eladrin':{type:'Humanoide',size:'Mediano',spd:{w:9},dv:18,skOpt:[1,['insi','perc','surv'],'Sentidos agudos (Eladrin)'],traits:[['Ascendencia feérica','Ventaja contra hechizado.'],['Paso feérico','Acción adicional: teletransporte de 9 m. Usos = competencia. Desde nivel 3 suma un efecto según tu estación.'],['Trance','Descansás largo en 4 horas de meditación consciente.']]},
+ 'Hada':{type:'Feérico',size:'Pequeño',spd:{w:9,f:9},noArmor:'mh',traits:[['Magia feérica','Conocés Druidismo; desde nivel 3, Fuego feérico, y desde nivel 5, Agrandar/reducir, una vez por descanso largo cada uno (o con espacios). Característica a elección: Int, Sab o Car.'],['Vuelo','Velocidad de vuelo igual a la de caminar; no podés volar con armadura intermedia o pesada.']]},
+ 'Firbolg':{type:'Humanoide',size:'Mediano',spd:{w:9},traits:[['Magia firbolg','Detectar magia y Disfrazarse una vez por descanso largo cada uno.'],['Paso oculto','Acción adicional: invisible hasta tu próximo turno. Usos = competencia.'],['Constitución poderosa','Contás como un tamaño más grande para cargar.'],['Habla de bestias y hojas','Te comunicás de forma simple con bestias y plantas.']]},
+ 'Genasi de aire':{type:'Humanoide',size:'Mediano o Pequeño',spd:{w:10.5},dv:18,traits:[['Resistencia al rayo','Resistencia al daño de rayo.'],['Respiración ilimitada','Podés aguantar la respiración indefinidamente.'],['Mezcla con el viento','Truco Agarre electrizante; Caída de pluma a nivel 3 y Levitar a nivel 5.']]},
+ 'Genasi de tierra':{type:'Humanoide',size:'Mediano o Pequeño',spd:{w:9},dv:18,traits:[['Caminar por la tierra','El terreno difícil de tierra o piedra no te frena.'],['Fusión con la piedra','Truco Protección contra armas como acción adicional (usos = competencia); Pasar sin rastro a nivel 5.']]},
+ 'Genasi de fuego':{type:'Humanoide',size:'Mediano o Pequeño',spd:{w:9},dv:18,traits:[['Resistencia al fuego','Resistencia al daño de fuego.'],['Alcanzar la llama','Truco Producir llama; Manos ardientes a nivel 3 y Hoja de fuego a nivel 5.']]},
+ 'Genasi de agua':{type:'Humanoide',size:'Mediano o Pequeño',spd:{w:9,s:9},dv:18,traits:[['Resistencia al ácido','Resistencia al daño de ácido.'],['Anfibio','Respirás aire y agua.'],['Llamar a la ola','Truco Salpicadura de ácido; Crear o destruir agua a nivel 3 y Caminar sobre el agua a nivel 5.']]},
+ 'Githyanki':{type:'Humanoide',size:'Mediano',spd:{w:9},traits:[['Saber astral','Tras un descanso largo ganás competencia en una habilidad y una herramienta a elección.'],['Magia githyanki','Mano de mago (invisible); Saltar a nivel 3 y Paso brumoso a nivel 5.'],['Resiliencia psíquica','Resistencia al daño psíquico.']]},
+ 'Githzerai':{type:'Humanoide',size:'Mediano',spd:{w:9},traits:[['Disciplina mental','Ventaja contra quedar asustado.'],['Magia githzerai','Mano de mago (invisible); Escudo a nivel 3 y Detectar pensamientos a nivel 5.'],['Resiliencia psíquica','Resistencia al daño psíquico.']]},
+ 'Goblin':{type:'Humanoide',size:'Pequeño',spd:{w:9},dv:18,traits:[['Ascendencia feérica','Ventaja contra hechizado.'],['Furia de los pequeños','Una vez por turno sumás tu competencia al daño contra alguien más grande. Usos = competencia.'],['Escape ágil','Destrabarse o Esconderse como acción adicional.']]},
+ 'Hobgoblin':{type:'Humanoide',size:'Mediano',spd:{w:9},dv:18,traits:[['Ascendencia feérica','Ventaja contra hechizado.'],['Don feérico','Ayudar como acción adicional, con un beneficio extra. Usos = competencia.'],['Fortuna de los muchos','Si fallás una tirada d20, sumás +1 por aliado visible a 9 m (máx. +3). Una vez por descanso largo.']]},
+ 'Kenku':{type:'Humanoide',size:'Mediano o Pequeño',spd:{w:9},skOpt:[2,['acro','enga','sigi','mano'],'Entrenamiento kenku'],traits:[['Destellos de memoria','Ventaja en una prueba de Inteligencia. Usos = competencia.'],['Mímica','Imitás sonidos y voces que escuchaste.']]},
+ 'Kóbold':{type:'Humanoide',size:'Pequeño',spd:{w:9},dv:18,traits:[['Rugido dracónico','Acción adicional: enemigos a 3 m te dan ventaja en ataques contra ellos. Usos = competencia.'],['Legado kóbold','Elegí: Astucia artesana (competencia en Arcanos, Investigación, Medicina, Juego de manos o Supervivencia), Desafío (ventaja contra asustado) o Hechicería dracónica (un truco de hechicero).']]},
+ 'Hombre lagarto':{type:'Humanoide',size:'Mediano',spd:{w:9,s:9},nat:{base:13,dex:1,name:'Armadura natural'},skOpt:[2,['anim','medi','natu','perc','sigi','surv'],'Saber de la naturaleza'],traits:[['Mordisco','Ataque natural: 1d6 + Fue perforante.'],['Mandíbulas famélicas','Acción adicional: mordés y ganás PG temporales iguales a tu competencia. Usos = competencia.'],['Contener la respiración','Hasta 15 minutos.']]},
+ 'Minotauro':{type:'Humanoide',size:'Mediano',spd:{w:9},traits:[['Cuernos','Ataque natural: 1d6 + Fue perforante.'],['Embestida','Si te movés 6 m en línea recta, podés empujar con los cuernos como acción adicional.'],['Golpe martilleante','Tras impactar con Atacar, podés empujar al objetivo 3 m.'],['Memoria laberíntica','Siempre sabés hacia dónde está el norte y recordás caminos.']]},
+ 'Sátiro':{type:'Feérico',size:'Mediano',spd:{w:10.5},sk:['perf','pers'],traits:[['Embestida','Ataque natural: 1d6 + Fue contundente.'],['Resistencia mágica','Ventaja en salvaciones contra conjuros.'],['Salto alegre','Al saltar sumás 1d8 × 30 cm.'],['Juerguista','Competencia en Interpretación, Persuasión y un instrumento.']]},
+ 'Elfo marino':{type:'Humanoide',size:'Mediano',spd:{w:9,s:9},dv:18,skOpt:[1,['insi','perc','surv'],'Sentidos agudos (Elfo marino)'],traits:[['Hijo del mar','Respirás aire y agua; resistencia al frío.'],['Ascendencia feérica','Ventaja contra hechizado.'],['Amigo del mar','Te comunicás de forma simple con bestias acuáticas.'],['Trance','Descanso largo en 4 horas.']]},
+ 'Shadar-kai':{type:'Humanoide',size:'Mediano',spd:{w:9},dv:18,skOpt:[1,['insi','perc','surv'],'Sentidos agudos (Shadar-kai)'],traits:[['Ascendencia feérica','Ventaja contra hechizado.'],['Resistencia necrótica','Resistencia al daño necrótico.'],['Bendición de la Reina Cuervo','Acción adicional: teletransporte de 9 m. Usos = competencia.'],['Trance','Descanso largo en 4 horas.']]},
+ 'Cambiaformas':{type:'Humanoide',size:'Mediano',spd:{w:9},dv:18,skOpt:[1,['acro','atle','inti','surv'],'Instintos bestiales'],traits:[['Transformación','Acción adicional durante 1 minuto: PG temporales = 2 × competencia y un beneficio según tu linaje (bestial, piel dura, rapidez o colmillos). Usos = competencia.']]},
+ 'Tabaxi':{type:'Humanoide',size:'Mediano o Pequeño',spd:{w:9,c:9},dv:18,sk:['perc','sigi'],traits:[['Garras','Golpes sin armas 1d6 cortante.'],['Agilidad felina','Duplicás tu velocidad un turno; se recarga si no te movés un turno.'],['Talento felino','Competencia en Percepción y Sigilo.']]},
+ 'Tortuga':{type:'Humanoide',size:'Mediano o Pequeño',spd:{w:9},nat:{base:17,dex:0,name:'Armadura natural (caparazón)'},skOpt:[1,['anim','medi','natu','perc','sigi','surv'],'Instinto de supervivencia'],traits:[['Garras','Golpes sin armas 1d6 cortante.'],['Contener la respiración','Hasta 1 hora.'],['Defensa de caparazón','Acción: te escondés en el caparazón (+4 CA, ventaja en Fue y Con).']]},
+ 'Tritón':{type:'Humanoide',size:'Mediano',spd:{w:9,s:9},dv:18,traits:[['Anfibio','Respirás aire y agua.'],['Control de aire y agua','Bruma a nivel 1, Ráfaga de viento a nivel 3 y Muro de agua a nivel 5.'],['Emisario del mar','Te comunicás con bestias acuáticas.'],['Guardián de las profundidades','Resistencia al frío.']]},
+ 'Yuan-ti':{type:'Humanoide',size:'Mediano o Pequeño',spd:{w:9},dv:18,traits:[['Resistencia mágica','Ventaja en salvaciones contra conjuros.'],['Resiliencia al veneno','Resistencia al veneno y ventaja contra envenenado.'],['Magia serpentina','Truco Rociada venenosa; Amistad con animales (serpientes) siempre y Sugestión a nivel 3.']]},
+ 'Liebrel':{type:'Humanoide',size:'Mediano o Pequeño',spd:{w:9},sk:['perc'],initPB:1,traits:[['Gatillo de liebre','Sumás tu competencia a la iniciativa.'],['Sentidos de liebre','Competencia en Percepción.'],['Pies afortunados','Reacción: +1d4 a una salvación de Destreza.'],['Salto de conejo','Acción adicional: saltás 1,5 m × competencia.']]},
+ 'Búho':{type:'Humanoide',size:'Mediano o Pequeño',spd:{w:9,f:9},dv:36,noArmor:'mh',sk:['sigi'],traits:[['Vuelo','Velocidad de vuelo igual a la de caminar; no con armadura intermedia o pesada.'],['Plumas silenciosas','Competencia en Sigilo.']]}
+};
+const SPECIES_ALIAS={'Bugbear':'Osgo','Shifter':'Cambiaformas','Tortle':'Tortuga','Harengon':'Liebrel','Owlin':'Búho','Changeling':'Cambiante','Fairy':'Hada','Lizardfolk':'Hombre lagarto','Satyr':'Sátiro','Sea Elf':'Elfo marino','Triton':'Tritón','Kobold':'Kóbold','Deep Gnome':'Gnomo de las profundidades','Air Genasi':'Genasi de aire','Earth Genasi':'Genasi de tierra','Fire Genasi':'Genasi de fuego','Water Genasi':'Genasi de agua'};
+function speciesRule(name){ if(!name) return null; const n=SPECIES_ALIAS[name]||name; if(SPECIES_RULES[n]) return Object.assign({name:n},SPECIES_RULES[n]); const k=Object.keys(SPECIES_RULES).find(x=>norm(x)===norm(n)); return k?Object.assign({name:k},SPECIES_RULES[k]):null; }
+function speciesTraits(name){ const r=speciesRule(name); if(r&&r.traits) return r.traits; const s=SPECIES.find(x=>x.name===(r?r.name:name)||norm(x.name)===norm(name)); if(s) return s.traits||[]; const imp=(typeof allSpecies==='function'?allSpecies():[]).find(x=>norm(x.name)===norm(name)); return imp&&imp.traits?imp.traits:[]; }
+function speciesNames(){ const set=new Set([...SPECIES.map(s=>s.name),...Object.keys(SPECIES_RULES)]); const extra=(typeof allSpecies==='function'?allSpecies():[]).map(s=>s.name).filter(n=>!set.has(SPECIES_ALIAS[n]||n)); return {main:SPECIES.map(s=>s.name),exp:Object.keys(SPECIES_RULES).filter(n=>!SPECIES.some(s=>s.name===n)).sort((a,b)=>a.localeCompare(b)),other:[...new Set(extra)].sort((a,b)=>a.localeCompare(b))}; }
+
+/* ---- Sugerencias al crear ---- */
+function suggestAbilities(cls){ const order=(CLASS_RULES[cls]||{}).order||['str','dex','con','int','wis','cha']; const arr=[15,14,13,12,10,8], o={}; order.forEach((k,i)=>o[k]=arr[i]); return o; }
+function suggestBgAsi(cls,bg){ const b=BACKGROUNDS[bg]; if(!b) return {}; const order=(CLASS_RULES[cls]||{}).order||AB_KEYS; const pick=b.ab.slice().sort((x,y)=>order.indexOf(x)-order.indexOf(y)); return {[pick[0]]:2,[pick[1]]:1}; }
+
+/* ===== Cálculo completo de la ficha ===== */
+function charRules(c){
+ const L=clamp(Number(c.level)||1,1,20), pb=profBonus(L), cl=CLASSES.find(k=>k.name===c.cls), cr=CLASS_RULES[c.cls]||{};
+ const sp=speciesRule(c.species), bg=BACKGROUNDS[c.bg];
+ const R={L,pb,cl,cr,sp,bg,notes:[]};
+ /* características */
+ const base=c.base||{}, bgA=c.bgAsi||{}, imp=c.asi||{};
+ R.ab={}; for(const k of AB_KEYS){ const b=Number(base[k])||10, t=Number(bgA[k])||0, m=Number(imp[k])||0; R.ab[k]={base:b,bg:t,imp:m,total:b+t+m,mod:mod(b+t+m)}; }
+ const M=k=>R.ab[k].mod;
+ /* salvaciones */
+ const saveProf=new Set((cl?cl.saves:'').split(',').map(s=>AB_BY_NAME[s.trim()]).filter(Boolean));
+ R.saves={}; for(const k of AB_KEYS){ const p=saveProf.has(k); R.saves[k]={prof:p,val:M(k)+(p?pb:0)}; }
+ /* elecciones de clase */
+ R.choice=cr.choice&&L>=cr.choice.lvl?cr.choice:null; const opt=R.choice&&!R.choice.free?c.clsOpt:null;
+ R.styleOn=cr.style&&L>=cr.style; R.style=R.styleOn?c.style:'';
+ /* dotes */
+ R.feats=[]; if(c.feat&&(!bg||c.feat!==bg.feat)) R.feats.push({name:c.feat,from:bg?'Dote de origen elegida (en lugar de '+bg.feat+')':'Dote de origen'}); else if(bg) R.feats.push({name:bg.feat,from:'Trasfondo ('+bg.name+')'}); if(sp&&sp.feat2&&c.feat2) R.feats.push({name:c.feat2,from:'Versátil (Humano)'});
+ const hasFeat=n=>R.feats.some(f=>f.name.startsWith(n));
+ /* entrenamiento */
+ let wpn=cr.wpn||'simple', arm=cr.arm||''; if(opt==='Protector'){ wpn=wpn==='simple'?'simple+m':wpn; arm+='h'; } if(opt==='Guardián'){ wpn=wpn==='simple'?'simple+m':wpn; arm+='m'; }
+ R.wpnTrain=wpn; R.armTrain=arm;
+ R.wpnText={all:'Armas sencillas y marciales',simple:'Armas sencillas','simple+m':'Armas sencillas y marciales',monk:'Armas sencillas y marciales con la propiedad Ligera',rogue:'Armas sencillas y marciales con Sutil o Ligera'}[wpn];
+ R.armText=[arm.includes('l')&&'ligera',arm.includes('m')&&'intermedia',arm.includes('h')&&'pesada'].filter(Boolean).join(', ')+(arm.includes('s')?(arm.replace('s','')?' y escudos':'escudos'):'')||'Ninguna';
+ /* habilidades: fuentes */
+ R.sk={}; const addSk=(k,from)=>{ if(!k) return; (R.sk[k]=R.sk[k]||[]).push(from); };
+ if(bg) for(const k of bg.sk) addSk(k,'Trasfondo ('+bg.name+')');
+ for(const k of (c.clsSk||[])) addSk(k,'Clase ('+c.cls+')');
+ if(sp&&sp.sk) for(const k of sp.sk) addSk(k,'Especie ('+sp.name+')');
+ if(sp&&sp.skOpt) for(const k of (c.spSk||[])) addSk(k,sp.skOpt[2]);
+ if(hasFeat('Habilidoso')) for(const k of (c.featSk||[])) addSk(k,'Dote Habilidoso');
+ for(const k of (c.xSk||[])) addSk(k,'Otra fuente');
+ R.exp=new Set((c.exp||[]).filter(k=>R.sk[k]));
+ R.expMax=cr.exp?cr.exp(L):0;
+ const wisBonus=Math.max(1,M('wis'));
+ R.skills={}; for(const [k,n,a] of SKILLS){ let v=M(a), parts=[`${AB_SHORT[a]} ${sgn(M(a))}`];
+  if(R.sk[k]){ const e=R.exp.has(k); v+=pb*(e?2:1); parts.push(e?`Pericia +${pb*2}`:`Competencia +${pb}`); }
+  if(opt==='Mago'&&(k==='arca'||k==='natu')){ v+=wisBonus; parts.push(`Orden primigenia (Mago) +${wisBonus}`); }
+  if(opt==='Taumaturgo'&&(k==='arca'||k==='reli')){ v+=wisBonus; parts.push(`Orden divina (Taumaturgo) +${wisBonus}`); }
+  R.skills[k]={val:v,parts,prof:!!R.sk[k],exp:R.exp.has(k)}; }
+ R.pp=10+R.skills.perc.val;
+ /* PG */
+ const hd=cl?cl.hd:8, con=M('con'), hpParts=[];
+ let max=hd; hpParts.push(`${hd} dado de golpe del ${c.cls||'personaje'} (nivel 1, máximo)`);
+ if(L>1){ const avg=hd/2+1; max+=avg*(L-1); hpParts.push(`+${avg*(L-1)} por los niveles 2–${L} (${avg} por nivel, promedio del d${hd})`); }
+ max+=con*L; hpParts.push(`${sgn(con*L)} Constitución (${sgn(con)} × ${L} nivel${L>1?'es':''})`);
+ if(sp&&sp.hpLvl){ max+=L; hpParts.push(`+${L} Dureza enana (+1 por nivel)`); }
+ if(hasFeat('Duro')){ max+=2*L; hpParts.push(`+${2*L} dote Duro (+2 por nivel)`); }
+ if(c.hpAdj){ max+=Number(c.hpAdj); hpParts.push(`${sgn(Number(c.hpAdj))} ajuste manual`); }
+ R.maxAuto=Math.max(1,max); R.hpParts=hpParts; R.max=c.maxO?Number(c.maxO):R.maxAuto;
+ /* CA */
+ const ar=ARMOR[c.armor], dex=M('dex'), acOpts=[];
+ if(ar){ const d=Math.min(dex,ar.max); acOpts.push({v:ar.ac+(ar.max?d:0),parts:[`${ar.name} ${ar.ac}`,...(ar.max?[`Destreza ${sgn(d)}${ar.max<99&&dex>ar.max?' (máx. +2)':''}`]:[])]}); }
+ else {
+  acOpts.push({v:10+dex,parts:['Sin armadura 10',`Destreza ${sgn(dex)}`]});
+  if(cr.unarm){ const u=cr.unarm; acOpts.push({v:10+dex+M(u),parts:['Defensa sin armadura 10',`Destreza ${sgn(dex)}`,`${AB_NAME[u]} ${sgn(M(u))}`],noShield:cr.monk}); }
+  if(sp&&sp.nat) acOpts.push({v:sp.nat.base+(sp.nat.dex?dex:0),parts:[`${sp.nat.name} ${sp.nat.base}`,...(sp.nat.dex?[`Destreza ${sgn(dex)}`]:[])]});
+ }
+ const best=acOpts.reduce((a,b)=>b.v>a.v?b:a,acOpts[0]);
+ let acNo=best.v; const acParts=best.parts.slice();
+ if(ar&&R.style==='Defensa'){ acNo+=1; acParts.push('Estilo Defensa +1'); }
+ if(c.acAdj){ acNo+=Number(c.acAdj); acParts.push(`Otros ${sgn(Number(c.acAdj))}`); }
+ const shieldOk=!best.noShield; R.acNo=acNo; R.acShield=shieldOk?acNo+2:null; R.acParts=acParts;
+ R.ac=c.acO?Number(c.acO):(c.shieldOn&&shieldOk?acNo+2:acNo);
+ if(ar&&!arm.includes(ar.t)) R.notes.push(`No tenés entrenamiento con armadura ${ARMOR_T[ar.t]}: desventaja en pruebas y ataques de Fue y Des, y no podés lanzar conjuros.`);
+ if(ar&&ar.str&&R.ab.str.total<ar.str) R.notes.push(`${ar.name} pide Fuerza ${ar.str}: tu velocidad baja 3 m.`);
+ if(ar&&sp&&sp.noArmor&&sp.noArmor.includes(ar.t)) R.notes.push(`Con armadura ${ARMOR_T[ar.t]} no podés volar.`);
+ if(c.shieldOn&&!arm.includes('s')) R.notes.push('No tenés entrenamiento con escudos.');
+ /* velocidad */
+ const spd=Object.assign({w:9},sp?sp.spd:{}); if(c.lineage==='Elfo de los bosques') spd.w=10.5;
+ if(ar&&ar.str&&R.ab.str.total<ar.str) spd.w-=3;
+ if(cr.monk&&L>=2&&!ar){ const b=L>=18?9:L>=14?7.5:L>=10?6:L>=6?4.5:3; spd.w+=b; R.notes.push(`Movimiento sin armadura (Monje): +${mtr(b)} incluido.`); }
+ R.spd={w:c.spdW||spd.w,s:c.spdS||spd.s||0,f:c.spdF||spd.f||0,c:c.spdC||spd.c||0};
+ R.size=c.size||(sp?sp.size:''); R.type=c.ctype||(sp?sp.type:'');
+ R.dv=c.lineage==='Drow'?36:(sp&&sp.dv)||0;
+ /* iniciativa */
+ R.init=dex; R.initParts=[`Destreza ${sgn(dex)}`];
+ if(hasFeat('Alerta')){ R.init+=pb; R.initParts.push(`Alerta +${pb}`); }
+ if(sp&&sp.initPB){ R.init+=pb; R.initParts.push(`Gatillo de liebre +${pb}`); }
+ /* conjuros */
+ R.castAb=cl&&cl.ability?AB_BY_NAME[cl.ability]:null;
+ if(!R.castAb&&R.style==='Guerrero bendecido') R.castAb='cha'; if(!R.castAb&&R.style==='Guerrero druídico') R.castAb='wis';
+ if(R.castAb){ R.spAtk=pb+M(R.castAb); R.spDC=8+pb+M(R.castAb); }
+ R.slots=[]; R.pact=null;
+ if(cr.cast==='full') R.slots=byLvl(FULL_SLOTS,L); else if(cr.cast==='half') R.slots=byLvl(HALF_SLOTS,L); else if(cr.cast==='pact'){ const [n,lv]=byLvl(PACT,L); R.pact={n,lv}; }
+ R.maxSpellLvl=R.pact?R.pact.lv:R.slots.length;
+ R.cantripMax=(cr.cantrips?cr.cantrips(L):0)+((opt==='Mago'||opt==='Taumaturgo')?1:0)+(R.style==='Guerrero bendecido'||R.style==='Guerrero druídico'?2:0)+(hasFeat('Iniciado en la magia')?2:0);
+ R.prepMax=(cr.prep?byLvl(cr.prep,L):0)+(hasFeat('Iniciado en la magia')?1:0);
+ R.spellList=SPELL_LETTER[c.cls]||null;
+ /* ataques extra de clase */
+ R.martial=cr.monk?(L>=17?'1d12':L>=11?'1d10':L>=5?'1d8':'1d6'):null;
+ R.sneak=c.cls==='Pícaro'?Math.ceil(L/2):0;
+ R.rage=c.cls==='Bárbaro'?(L>=16?4:L>=9?3:2):0;
+ R.extraAttack=(['Guerrero','Paladín','Explorador','Bárbaro','Monje'].includes(c.cls)&&L>=5)?(c.cls==='Guerrero'?(L>=20?4:L>=11?3:2):2):1;
+ return R;
+}
+function weaponProf(R,w){ const t=R.wpnTrain; if(t==='all'||t==='simple+m') return true; if(w.cat==='s') return true; if(t==='monk') return w.props.includes('l'); if(t==='rogue') return w.props.includes('f')||w.props.includes('l'); return false; }
+function shillelaghDie(L){ return L>=17?'2d6':L>=11?'1d12':L>=5?'1d10':'1d8'; }
+function dmgStr(die,m){ return m?`${die} ${m>0?'+':'−'} ${Math.abs(m)}`:die; }
+function rollExpr(die,m){ return String(die).replace(/\s/g,'')+(m?(m>0?'+':'')+m:''); }
+/* Desglose de cada arma: líneas tipo "Ataque básico (basado en FUE): +3 a impactar | 1d6 + 1 daño contundente" */
+function weaponLines(c,R,entry){
+ const w=WEAPONS[entry.w]; if(!w) return null;
+ const prof=weaponProf(R,w), mb=Number(entry.mb)||0, M=k=>R.ab[k].mod, lines=[], notes=[];
+ const ranged=w.kind==='d', fin=w.props.includes('f');
+ let ab=ranged?'dex':'str'; let why='';
+ if(fin&&M('dex')>M('str')){ ab='dex'; why=' (sutil)'; }
+ const monkW=R.martial&&!ranged&&(w.cat==='s'||w.props.includes('l'));
+ if(monkW&&M('dex')>M(ab)){ ab='dex'; why=' (artes marciales)'; }
+ let die=w.dmg; if(monkW&&dieAvg(R.martial)>dieAvg(die)){ die=R.martial; notes.push(`Usás el dado de artes marciales (${R.martial}).`); }
+ const atk=M(ab)+(prof?R.pb:0)+mb+(ranged&&R.style==='Arquería'?2:0);
+ const one=M(ab)+mb, duel=(!ranged&&!w.props.includes('2')&&R.style==='Duelo')?2:0;
+ const parts=[`${AB_SHORT[ab]} ${sgn(M(ab))}`]; if(prof) parts.push(`competencia +${R.pb}`); else notes.push('Sin competencia con esta arma: no sumás tu bonificador de competencia.'); if(mb) parts.push(`mágica ${sgn(mb)}`); if(ranged&&R.style==='Arquería') parts.push('Arquería +2');
+ const dmg=[{die,m:one+duel,label:w.vers?'una mano':w.props.includes('2')?'dos manos':''}]; if(w.vers) dmg.push({die:w.vers,m:one,label:'dos manos'});
+ lines.push({title:`Ataque básico (basado en ${AB_SHORT[ab]}${why})`,atk,parts,dmg,type:w.type});
+ if(w.props.includes('t')&&!ranged){ const td=R.style==='Armas arrojadizas'?2:0; lines.push({title:`Lanzada (${w.range}, basado en ${AB_SHORT[ab]})`,atk,parts,dmg:[{die:w.dmg,m:one+td,label:''}],type:w.type}); }
+ const shil=(c.cantrips||[]).some(n=>/shillelagh|garrote m[aá]gico/i.test(n));
+ if(shil&&(w.id==='garrote'||w.id==='baston')){ const sa=R.castAb||'wis', sm=M(sa); lines.push({title:`Bajo el efecto de Garrote mágico / Shillelagh (basado en ${AB_SHORT[sa]})`,atk:sm+R.pb+mb,parts:[`${AB_SHORT[sa]} ${sgn(sm)}`,`competencia +${R.pb}`,...(mb?[`mágica ${sgn(mb)}`]:[])],dmg:[{die:shillelaghDie(R.L),m:sm+mb,label:''}],type:'de fuerza (o contundente)'}); }
+ if(R.rage&&!ranged&&ab==='str') notes.push(`En furia: +${R.rage} al daño con este ataque.`);
+ if(R.sneak&&(fin||ranged)) notes.push(`Ataque furtivo: +${R.sneak}d6 una vez por turno si tenés ventaja o un aliado al lado del objetivo.`);
+ if(w.props.includes('l')) notes.push(R.style==='Combate con dos armas'?'Ataque extra con otra arma ligera (acción adicional) sumando el modificador al daño.':'Podés atacar con otra arma ligera en la otra mano como acción adicional, sin sumar el modificador al daño.');
+ if(R.extraAttack>1) notes.push(`Ataque extra: ${R.extraAttack} ataques por acción de Atacar.`);
+ if(R.cr.mastery&&w.mastery) notes.push(`Maestría — ${w.mastery}: ${MASTERY[w.mastery]}`);
+ const props=[...w.props].map(p=>p==='v'?`Versátil (${w.vers})`:p==='t'||p==='a'?`${PROP_NAME[p]} (${w.range})`:PROP_NAME[p]).join(', ');
+ return {w,name:entry.n||w.name,prof,lines,notes,props};
+}
+function dieAvg(d){ const m=String(d).match(/(\d*)d(\d+)/); if(!m) return Number(d)||0; return (Number(m[1])||1)*(Number(m[2])+1)/2; }

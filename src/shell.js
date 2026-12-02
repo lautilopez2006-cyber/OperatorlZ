@@ -80,7 +80,7 @@ function counts(){
 }
 function refreshView(c){ if(viewDeps.includes(c)&&!(document.activeElement&&$('#view').contains(document.activeElement)&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))) render(true); }
 function render(soft){
- const parts=location.hash.slice(1).split('/'), h=decodeURIComponent(parts[0]||''); FICHA.arg=decodeURIComponent(parts.slice(1).join('/')); if(h==='ficha') FICHA.id=FICHA.arg;
+ const parts=location.hash.slice(1).split('/'), h=decodeURIComponent(parts[0]||''); FICHA.arg=decodeURIComponent(parts.slice(1).join('/')); if(h==='ficha') FICHA.id=FICHA.arg.split('/')[0];
  route=ROUTES[h]?h:homeRoute(); const navKey=ROUTES[route].parent||(route==='ficha'?(Camp.isMine(Store.data.characters[FICHA.id]||{})?'jugador':'personajes'):route==='unirse'?'jugador':route);
  $$('.nav a').forEach(a=>a.classList.toggle('on',a.dataset.r===navKey));
  $$('.tabbar [data-t]').forEach(a=>a.classList.toggle('on',a.dataset.t===navKey));

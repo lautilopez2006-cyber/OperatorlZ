@@ -1,0 +1,289 @@
+/* ===== Ficha de personaje v2: todo se calcula a partir de clase, nivel, especie y trasfondo ===== */
+function migrateChar(c){
+ if(c.v===2) return false;
+ c.base=c.base||{}; for(const k of AB_KEYS) if(c.base[k]==null) c.base[k]=Number(c[k])||10;
+ c.bgAsi=c.bgAsi||{}; c.cantrips=c.cantrips||[]; c.spellsL=c.spellsL||[]; c.weapons=c.weapons||[]; c.items=c.items||[];
+ if(c.sk){ c.xSk=Object.keys(c.sk).filter(k=>c.sk[k]>0); c.exp=Object.keys(c.sk).filter(k=>c.sk[k]>1); delete c.sk; }
+ if(c.max&&!c.maxO&&!c.v) c.maxO=Number(c.max)||'';
+ if(c.ac&&!c.acO&&!c.v&&!c.armor) c.acO=Number(c.ac)||'';
+ if(c.spells&&!c.spellNotes){ c.spellNotes=c.spells; delete c.spells; }
+ if(c.gear&&!c.invNotes){ c.invNotes=c.gear; delete c.gear; }
+ if(c.hooks&&!c.lNotes){ c.lNotes=c.hooks; delete c.hooks; }
+ c.v=2; return true;
+}
+function applyDerived(c,R){ c.ac=R.ac; c.max=R.max; for(const k of AB_KEYS) c[k]=R.ab[k].total; c.saves=Object.fromEntries(AB_KEYS.map(k=>[k,R.saves[k].prof])); c.speed=mtr(R.spd.w); if(c.hp===''||c.hp==null) c.hp=R.max; }
+function newChar(o={}){ return Object.assign({id:uid(),v:2,name:'',nick:'',player:'',species:'',lineage:'',cls:'',sub:'',clsOpt:'',style:'',level:1,bg:'',feat:'',feat2:'',base:{str:10,dex:10,con:10,int:10,wis:10,cha:10},bgAsi:{},asi:{},clsSk:[],spSk:[],featSk:[],xSk:[],exp:[],hp:'',tmp:0,hpAdj:0,armor:'',shieldOn:false,hasShield:false,acAdj:0,weapons:[],items:[],coins:{},cantrips:[],spellsL:[],slotsU:{},pactU:0,conds:[],exh:0,ds:{s:0,f:0},insp:false,langs:'',color:PC_COLORS[(Store.listAll?Store.listAll('characters').length:0)%8]},o); }
+charCalc=function(c){ try{ const R=charRules(c); return {pp:R.pp,pb:R.pb}; }catch(e){ return {pp:10,pb:2}; } };
+function starterKit(c){ const e=(CLASS_RULES[c.cls]||{}).equip; if(!e) return false;
+ if(e.armor&&!c.armor) c.armor=e.armor; if(e.shield){ c.hasShield=true; c.shieldOn=true; }
+ const have=new Set((c.weapons||[]).map(w=>w.w)); c.weapons=[...(c.weapons||[]),...e.w.filter((w,i,a)=>a.indexOf(w)===i&&!have.has(w)).map(w=>({id:uid(),w,mb:0}))];
+ c.items=[...(c.items||[]),...e.items.map(([n,q])=>({id:uid(),n,q}))]; c.coins=Object.assign({},c.coins,{po:(Number((c.coins||{}).po)||0)+e.gp});
+ return true; }
+
+/* ----- Crear personaje ----- */
+quickChar=function(opts={}){
+ const camps=Auth.on?(opts.player?Auth.playerCamps():Auth.dmCamps()):[];
+ const sn=speciesNames();
+ const spOpts=`<option value="">Elegí una especie</option><optgroup label="Manual del jugador 2024">${sn.main.map(n=>`<option>${esc(n)}</option>`).join('')}</optgroup><optgroup label="Expansiones">${sn.exp.map(n=>`<option>${esc(n)}</option>`).join('')}</optgroup>${sn.other.length?`<optgroup label="Tus manuales y homebrew">${sn.other.map(n=>`<option>${esc(n)}</option>`).join('')}</optgroup>`:''}`;
+ const md=modal({title:opts.player?'Nuevo personaje':'Nuevo personaje del grupo',body:`
+  <div class="grid2">${fld('Nombre','name','')}${fld('Apodo','nick','')}</div>
+  <div class="grid2"><label class="f"><span>Especie</span><select class="sel" name="species">${spOpts}</select></label>${sel('Clase','cls','',[['','Elegí una clase'],...CLASSES.map(c=>c.name)])}</div>
+  <div class="grid2">${sel('Trasfondo','bg','',[['','Elegí un trasfondo'],...Object.keys(BACKGROUNDS)])}${fld('Nivel','level',1,'number','min="1" max="20"')}</div>
+  ${opts.player?'':fld('Jugador (opcional)','player','')}
+  ${camps.length?sel('Campaña','camp',opts.camp??(opts.player?camps[0].id:Camp.active),[['','Sin campaña'],...camps.map(c=>[c.id,c.name])]):''}
+  <p class="muted" style="margin:0;font-size:.86rem">Con esto la ficha calcula sola velocidad, tamaño, características sugeridas, salvaciones, PG, CA, competencias, equipo inicial y espacios de conjuro. Después elegís habilidades, trucos y conjuros.</p>`,
+  foot:`<button class="btn" data-c>Cancelar</button><button class="btn pri" data-s>${I.plus} Crear y abrir ficha</button>`});
+ $('[data-c]',md.el).onclick=md.close;
+ const ok=()=>{ const f=vals(md.el); if(!f.name.trim()){ $('[name=name]',md.el).focus(); toast('Poné un nombre.','bad'); return; }
+  const c=newChar({name:f.name.trim(),nick:f.nick.trim(),species:f.species,cls:f.cls,bg:f.bg,level:clamp(Number(f.level)||1,1,20),player:f.player||''});
+  if(c.cls) c.base=suggestAbilities(c.cls); if(c.bg){ c.bgAsi=suggestBgAsi(c.cls,c.bg); c.feat=BACKGROUNDS[c.bg].feat; }
+  const sp=speciesRule(c.species); if(sp&&sp.size&&!sp.size.includes(' o ')) c.size=sp.size;
+  starterKit(c);
+  if(opts.player) c.party=false; if(f.camp!==undefined) c.camp=f.camp||null;
+  if(Auth.on){ c.owner=Auth.user.id; if(c.camp){ const k=Auth.camp(c.camp); c.party=k&&k.role==='dm'; } }
+  const R=charRules(c); c.hp=R.max; applyDerived(c,R);
+  Store.put('characters',c); md.close(); toast('Personaje creado. Revisá las elecciones marcadas en dorado.'); go(charRoute(c.id)); };
+ $('[data-s]',md.el).onclick=ok; md.el.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.tagName==='INPUT') ok(); });
+};
+
+/* ----- Selector de conjuros ----- */
+function spellPicker(c,R,kind,onDone){
+ const isC=kind==='c', key=isC?'cantrips':'spellsL', cur=new Set(c[key]||[]);
+ let all=!R.spellList, q='';
+ const md=modal({title:isC?'Elegir trucos':'Elegir conjuros',wide:true,body:`<div class="row" style="flex-wrap:nowrap;margin-bottom:10px"><input class="inp" id="spQ" placeholder="Buscar conjuro…"><label class="chip" style="cursor:pointer;flex:none"><input type="checkbox" id="spAll" ${all?'checked':''}> Todas las listas</label></div><div class="muted" id="spCnt" style="font-size:.86rem;margin-bottom:8px"></div><div class="splist" id="spL"></div>`,foot:`<button class="btn pri" data-ok>Listo</button>`});
+ const draw=()=>{ const lst=allSpells().filter(s=>(isC?s.level===0:(s.level>=1&&s.level<=Math.max(1,R.maxSpellLvl||1)))&&(all||(s.classes&&s.classes.includes(R.spellList)))&&(!q||norm(s.name+' '+(s.en||'')).includes(norm(q)))).sort((a,b)=>a.level-b.level||a.name.localeCompare(b.name));
+  $('#spCnt',md.el).textContent=`${cur.size} elegido${cur.size===1?'':'s'}${isC?` · tu máximo de trucos: ${R.cantripMax}`:` · podés preparar ${R.prepMax}`}`;
+  $('#spL',md.el).innerHTML=lst.slice(0,300).map(s=>`<button class="spi ${cur.has(s.name)?'on':''}" data-n="${esc(s.name)}"><span class="ck">${cur.has(s.name)?I.check:''}</span><span><b>${esc(s.name)}</b> <small class="muted">${s.level?'Nv '+s.level:'Truco'}${s.school?' · '+esc(s.school):''}${s.classes&&s.classes.length?' · '+esc(s.classes.join(', ')):''}</small><br><small>${esc((s.desc||'').slice(0,140))}</small></span></button>`).join('')||'<p class="muted">No hay conjuros con ese filtro.</p>'; };
+ $('#spQ',md.el).oninput=e=>{ q=e.target.value; draw(); }; $('#spAll',md.el).onchange=e=>{ all=e.target.checked; draw(); };
+ $('#spL',md.el).onclick=e=>{ const b=e.target.closest('[data-n]'); if(!b) return; const n=b.dataset.n; cur.has(n)?cur.delete(n):cur.add(n); draw(); };
+ $('[data-ok]',md.el).onclick=()=>{ c[key]=[...cur]; md.close(); onDone(); };
+ draw();
+}
+
+/* ----- Vista de la ficha ----- */
+vFicha=function(v){
+ viewDeps=['characters'];
+ const loreMode=/\/lore$/.test(FICHA.arg||'');
+ const ch=Store.data.characters[FICHA.id];
+ if(!ch||ch._lvl==='sum'){ return vFichaOld(v); }
+ const ed=Camp.canEdit(ch);
+ if(migrateChar(ch)&&ed){ const R0=charRules(ch); applyDerived(ch,R0); Store.put('characters',ch); }
+ if(loreMode) return vLore(v,ch,ed);
+ const R=charRules(ch); applyDerived(ch,R);
+ const camp=ch.camp&&Auth.camp(ch.camp), isDM=camp&&camp.role==='dm', back=Camp.isMine(ch)?'jugador':'personajes';
+ const cl=R.cl, cr=R.cr, sp=R.sp, bg=R.bg;
+ const opt=(v,t,cur)=>`<option value="${esc(v)}" ${String(v)===String(cur??'')?'selected':''}>${esc(t??v)}</option>`;
+ const roll=(expr,label,txt)=>`<b class="roll" data-roll="${esc(expr)}" data-label="${esc(label)}">${txt}</b>`;
+ const need=t=>`<span class="need">${t}</span>`;
+ /* subclases */
+ const subOpts=cl?[...new Set([cl.sub&&cl.sub.name,...String(SUBCLASS_CAT[cl.id]||'').split(';').filter(Boolean).map(s=>s.split('|')[0])].filter(Boolean))]:[];
+ const sn=speciesNames();
+ const traits=speciesTraits(ch.species);
+ /* habilidades elegibles */
+ const clsSkN=cr.sk?cr.sk[0]:0, clsSkL=cr.sk?cr.sk[1]:[], clsSel=(ch.clsSk||[]).filter(k=>clsSkL.includes(k));
+ const spSkN=sp&&sp.skOpt?sp.skOpt[0]:0, spSel=ch.spSk||[];
+ const featSk=R.feats.some(f=>f.name.startsWith('Habilidoso')), featSel=ch.featSk||[];
+ const skPick=(attr,list,selArr,max,label)=>`<div class="pick"><div class="pick-h"><b>${label}</b> <span class="${selArr.length<max?'need':'muted'}">${selArr.length}/${max}</span></div><div class="row" style="gap:6px">${list.map(k=>{ const on=selArr.includes(k); const other=!on&&R.sk[k]; return `<button class="chip ${on?'on':''}" data-pick="${attr}" data-k="${k}" ${!on&&selArr.length>=max?'data-full="1"':''} title="${other?'Ya la tenés por otra fuente':''}">${SK_NAME[k]}${other?' ✓':''}</button>`; }).join('')}</div></div>`;
+ /* características */
+ const bgAb=bg?bg.ab:[]; const asiSum=Object.values(ch.bgAsi||{}).reduce((a,b)=>a+(Number(b)||0),0);
+ const bgOk=!bg||(asiSum===3&&Object.entries(ch.bgAsi||{}).every(([k,v])=>!v||bgAb.includes(k)));
+ const showImp=R.L>=4||AB_KEYS.some(k=>R.ab[k].imp);
+ /* armas */
+ const wl=(ch.weapons||[]).map(e=>({e,x:weaponLines(ch,R,e)})).filter(o=>o.x);
+ const unarmedDie=R.martial||(R.style==='Lucha sin armas'?'1d6':'1');
+ const unarmedAb=R.martial&&R.ab.dex.mod>R.ab.str.mod?'dex':'str';
+ const lineHTML=(l,name)=>`<li><span class="wl-t">${esc(l.title)}:</span> ${roll('1d20'+(l.atk>=0?'+':'')+l.atk,name,sgn(l.atk)+' a impactar')} <span class="wl-sep">|</span> ${l.dmg.map(d=>`${roll(rollExpr(d.die,d.m),'Daño · '+name,dmgStr(d.die,d.m))} daño ${esc(l.type)}${d.label?` (${d.label})`:''}`).join(' / ')}.<div class="wl-why">${l.parts.map(esc).join(' · ')}</div></li>`;
+ /* conjuros */
+ const spByName=n=>allSpells().find(s=>s.name===n);
+ const spellRow=(n,lv)=>{ const s=spByName(n)||{name:n}; const dice=(s.desc||'').match(/\b\d+d\d+(\s*\+\s*\d+)?/); return `<div class="spr"><div class="spr-h"><span ${s.id?`data-entry="spell:${esc(s.id)}"`:''} class="${s.id?'lnk':''}"><b>${esc(s.name)}</b></span><small class="muted">${s.level?'Nv '+s.level:'Truco'}${s.school?' · '+esc(s.school):''}${s.time?' · '+esc(s.time):''}${s.range?' · '+esc(s.range):''}${s.conc?' · Concentración':''}${s.ritual?' · Ritual':''}</small><span style="flex:1"></span>${dice?roll(dice[0].replace(/\s/g,''),s.name,dice[0]):''}${lv?`<button class="btn sm" data-cast="${esc(n)}" data-lv="${s.level||1}">Lanzar</button>`:''}${ed?`<button class="btn ghost icon sm" data-spdel="${lv?'spellsL':'cantrips'}" data-n="${esc(n)}" aria-label="Quitar">${I.x}</button>`:''}</div>${s.desc?`<div class="spr-d">${esc(s.desc)}</div>`:''}</div>`; };
+ const slotsHTML=R.pact?`<div class="slotrow"><span>Pacto · nivel ${R.pact.lv}</span><span class="pips">${Array.from({length:R.pact.n},(_,i)=>`<button class="pip ${i<(ch.pactU||0)?'used':''}" data-pact="${i}" aria-label="Espacio de pacto"></button>`).join('')}</span><small class="muted">se recuperan en descanso corto</small></div>`
+  :R.slots.map((n,i)=>{ const l=i+1, u=(ch.slotsU||{})[l]||0; return `<div class="slotrow"><span>Nivel ${l}</span><span class="pips">${Array.from({length:n},(_,j)=>`<button class="pip ${j<u?'used':''}" data-slot="${l}:${j}" aria-label="Espacio de nivel ${l}"></button>`).join('')}</span><small class="muted">${n-u} de ${n}</small></div>`; }).join('');
+ const featsList=R.feats.map(f=>`<div class="tr"><b>${esc(f.name)}</b> <small class="src">${esc(f.from)}</small><div>${esc(featDesc(f.name))}</div></div>`).join('');
+ const clsFeats=cl?cl.feats.filter(f=>f[0]<=R.L&&!/^Elige subclase/.test(f[2])):[];
+ const subFeats=cl&&cl.sub&&ch.sub===cl.sub.name?cl.sub.feats.filter(f=>f[0]<=R.L):[];
+ v.innerHTML=`<div class="wrap sheet sheet2">
+ <div class="panel sh-head">
+  <button class="btn ghost icon" data-go="${back}" aria-label="Volver">${I.back}</button>
+  <div class="av sh-av" style="background:${esc(ch.color||'#d6a44c')}">${esc((ch.name||'?')[0])}</div>
+  <div class="sh-id"><input class="sh-name" data-t="name" value="${esc(ch.name||'')}" placeholder="Nombre del personaje" aria-label="Nombre">
+   <input class="sh-nick" data-t="nick" value="${esc(ch.nick||'')}" placeholder="Apodo" aria-label="Apodo">
+   <div class="sh-meta"><span>${esc([ch.species,ch.cls&&(ch.cls+' '+R.L)].filter(Boolean).join(' · '))}</span>${ownerLabel(ch)?`<span>${I.user} ${esc(ownerLabel(ch))}</span>`:''}${camp?`<span>${I.flag} ${esc(camp.name)}${isDM?' · sos el DM':''}</span>`:''}${!ed?'<span class="tag ix">Solo lectura</span>':''}<span class="sh-saved muted" id="shSaved"></span></div></div>
+  <div class="sh-act"><button class="btn sm" data-go="ficha/${ch.id}/lore">${I.book} Lore</button>${isDM||Camp.isParty(ch)?`<button class="btn sm" id="shCombat">${I.swords} Al combate</button>`:''}${ed?`<button class="btn sm" id="shMore">${I.more}</button>`:''}</div>
+ </div>
+ <nav class="sh-tabs">${[['s-id','Personaje'],['s-ab','Características'],['s-cb','Combate'],['s-wp','Armas'],['s-sk','Habilidades y rasgos'],['s-inv','Inventario'],...(R.cantripMax||R.prepMax||(ch.cantrips||[]).length?[['s-sp','Conjuros']]:[])].map(([id,t])=>`<a href="#" data-jump="${id}">${t}</a>`).join('')}<a href="#ficha/${ch.id}/lore">Lore ↗</a></nav>
+ <fieldset class="sh-body" ${ed?'':'disabled'}>
+ <section class="panel" id="s-id"><div class="phead"><h3 class="h3">Personaje</h3><span class="pbadge">Bono de competencia <b>+${R.pb}</b></span></div>
+  <div class="idgrid">
+   <label class="f"><span>Clase</span><select class="sel" data-f="cls">${opt('','—',ch.cls)}${CLASSES.map(k=>opt(k.name,k.name,ch.cls)).join('')}</select></label>
+   <label class="f"><span>Nivel</span><input class="inp" type="number" min="1" max="20" data-n="level" value="${R.L}"></label>
+   ${R.choice?(R.choice.free?`<label class="f wide"><span>${esc(R.choice.name)} (${R.choice.count(R.L)})</span><input class="inp" data-t="clsOpt" value="${esc(ch.clsOpt||'')}" placeholder="Escribí tus invocaciones"></label>`
+    :`<label class="f"><span>${esc(R.choice.name)}</span><select class="sel ${ch.clsOpt?'':'needsel'}" data-f="clsOpt">${opt('','Elegí…',ch.clsOpt)}${Object.keys(R.choice.opts).map(o=>opt(o,o,ch.clsOpt)).join('')}</select>${ch.clsOpt?`<small class="muted">${esc(R.choice.opts[ch.clsOpt]||'')}</small>`:''}</label>`):''}
+   ${R.styleOn?`<label class="f"><span>Estilo de combate</span><select class="sel ${ch.style?'':'needsel'}" data-f="style">${opt('','Elegí…',ch.style)}${(STYLE_LIST[ch.cls]||[]).map(o=>opt(o,o,ch.style)).join('')}</select>${ch.style?`<small class="muted">${esc(FIGHT_STYLES[ch.style]||'')}</small>`:''}</label>`:''}
+   ${R.L>=3&&cl?`<label class="f"><span>Subclase</span><select class="sel ${ch.sub?'':'needsel'}" data-f="sub">${opt('','Elegí…',ch.sub)}${subOpts.map(o=>opt(o,o,ch.sub)).join('')}</select></label>`:''}
+  </div>
+  <div class="idgrid">
+   <label class="f"><span>Especie</span><select class="sel" data-f="species">${opt('','—',ch.species)}<optgroup label="Manual del jugador 2024">${sn.main.map(n=>opt(n,n,ch.species)).join('')}</optgroup><optgroup label="Expansiones">${sn.exp.map(n=>opt(n,n,ch.species)).join('')}</optgroup>${sn.other.length?`<optgroup label="Tus manuales y homebrew">${sn.other.map(n=>opt(n,n,ch.species)).join('')}</optgroup>`:''}${ch.species&&![...sn.main,...sn.exp,...sn.other].includes(ch.species)?opt(ch.species,ch.species,ch.species):''}</select></label>
+   ${sp&&sp.lin?`<label class="f"><span>${esc(sp.lin.name)}</span><select class="sel ${ch.lineage?'':'needsel'}" data-f="lineage">${opt('','Elegí…',ch.lineage)}${Object.keys(sp.lin.opts).map(o=>opt(o,o,ch.lineage)).join('')}</select></label>`:''}
+   <label class="f"><span>Tipo de criatura</span><input class="inp" data-t="ctype" value="${esc(ch.ctype||'')}" placeholder="${esc(R.type||'—')}"></label>
+   <label class="f"><span>Tamaño</span>${sp&&sp.size&&sp.size.includes(' o ')?`<select class="sel ${ch.size?'':'needsel'}" data-f="size">${opt('','Elegí…',ch.size)}${sp.size.split(' o ').map(o=>opt(o,o,ch.size)).join('')}</select>`:`<input class="inp" data-t="size" value="${esc(ch.size||'')}" placeholder="${esc(R.size||'—')}">`}</label>
+  </div>
+  <div class="spd"><span class="lbl">Velocidad</span>${[['w','Caminando','spdW'],['s','Nadando','spdS'],['f','Volando','spdF'],['c','Trepando','spdC']].map(([k,t,f])=>`<label class="spdb ${R.spd[k]?'':'off'}"><small>${t}</small><span><input class="inp mono" data-n="${f}" type="number" step="1.5" min="0" value="${ch[f]||''}" placeholder="${R.spd[k]?String(R.spd[k]).replace('.',','):'—'}"> m</span></label>`).join('')}${R.dv?`<span class="spdb"><small>Visión en la oscuridad</small><span class="mono">${R.dv} m</span></span>`:''}</div>
+  ${traits.length||(sp&&sp.lin&&ch.lineage)?`<div class="traits"><div class="eyebrow">Características de especie${ch.species?' · '+esc(ch.species):''}</div>${sp&&sp.lin&&ch.lineage?`<div class="tr"><b>${esc(sp.lin.name)}: ${esc(ch.lineage)}</b><div>${esc(sp.lin.fmt?sp.lin.fmt(ch.lineage,sp.lin.opts[ch.lineage]):sp.lin.opts[ch.lineage])}</div></div>`:''}${traits.filter(t=>!sp||!sp.lin||t[0]!==sp.lin.name&&!/^Linaje|^Legado|^Ascendencia (dracónica|gigante)/.test(t[0])).map(t=>`<div class="tr"><b>${esc(t[0])}</b><div>${esc(t[1])}</div></div>`).join('')}</div>`:ch.species?`<p class="muted" style="font-size:.88rem">No tengo los rasgos de esta especie cargados. Escribilos en “Notas de rasgos”, más abajo.</p>`:''}
+  <div class="idgrid" style="margin-top:12px">
+   <label class="f"><span>Trasfondo</span><select class="sel ${ch.bg?'':'needsel'}" data-f="bg">${opt('','Elegí…',ch.bg)}${Object.keys(BACKGROUNDS).map(o=>opt(o,o,ch.bg)).join('')}</select>${bg?`<small class="muted">Características: ${bg.ab.map(k=>AB_SHORT[k]).join(', ')} · Habilidades: ${bg.sk.map(k=>SK_NAME[k]).join(', ')} · Herramienta: ${esc(bg.tool)}</small>`:''}</label>
+   <label class="f"><span>Dote de origen</span><select class="sel" data-f="feat">${opt('',bg?bg.feat+' (del trasfondo)':'—',ch.feat===(bg&&bg.feat)?'':ch.feat)}${ORIGIN_FEATS.filter(f=>!bg||f!==bg.feat).map(o=>opt(o,o,ch.feat)).join('')}</select><small class="muted">${esc(featDesc(ch.feat||(bg&&bg.feat)))}</small></label>
+   ${sp&&sp.feat2?`<label class="f"><span>Dote extra (Humano: Versátil)</span><select class="sel ${ch.feat2?'':'needsel'}" data-f="feat2">${opt('','Elegí…',ch.feat2)}${ORIGIN_FEATS.map(o=>opt(o,o,ch.feat2)).join('')}</select></label>`:''}
+  </div>
+ </section>
+
+ <section class="panel" id="s-ab"><div class="phead"><h3 class="h3">Características y tiradas de salvación</h3>${ed?`<button class="btn sm ghost" id="abStd" title="15, 14, 13, 12, 10, 8 ordenados para tu clase">Arreglo estándar sugerido</button>`:''}</div>
+  ${bg&&!bgOk?`<p class="need" style="margin:0 0 8px">Repartí el bono del trasfondo: +2 a una y +1 a otra, o +1 a las tres (${bg.ab.map(k=>AB_SHORT[k]).join(', ')}).</p>`:''}
+  <div class="tblw"><table class="abt"><thead><tr><th><span class="hl">Característica</span><span class="hs"></span></th><th><span class="hl">Número base</span><span class="hs">Base</span></th><th><span class="hl">Trasfondo</span><span class="hs">Trasf.</span></th>${showImp?'<th><span class="hl">Mejoras</span><span class="hs">Mej.</span></th>':''}<th><span class="hl">Total</span><span class="hs">Total</span></th><th><span class="hl">Salvación</span><span class="hs">Salv.</span></th><th><span class="hl">Modificador</span><span class="hs">Mod.</span></th></tr></thead><tbody>
+  ${AB_KEYS.map(k=>{ const a=R.ab[k], s=R.saves[k]; return `<tr><th><span class="abn">${AB_NAME[k]} </span><small class="muted">${AB_SHORT[k]}</small></th><td><input class="inp mono" type="number" min="1" max="30" data-base="${k}" value="${a.base}"></td>
+   <td>${bgAb.includes(k)?`<select class="sel mono" data-bga="${k}">${[0,1,2].map(n=>opt(n,n?'+'+n:'—',a.bg)).join('')}</select>`:'<span class="muted">—</span>'}</td>
+   ${showImp?`<td><input class="inp mono" type="number" min="0" max="10" data-asi="${k}" value="${a.imp||''}" placeholder="0"></td>`:''}
+   <td class="mono tot">${a.total}</td><td>${roll('1d20'+(s.val>=0?'+':'')+s.val,'Salvación de '+AB_NAME[k],`<span class="sv ${s.prof?'p':''}">${s.prof?'●':'○'} ${sgn(s.val)}</span>`)}${s.prof?`<small class="src">competente (${esc(ch.cls)})</small>`:''}</td><td>${roll('1d20'+(a.mod>=0?'+':'')+a.mod,'Prueba de '+AB_NAME[k],`<span class="modb">${sgn(a.mod)}</span>`)}</td></tr>`; }).join('')}
+  </tbody></table></div>
+ </section>
+
+ <div class="grid2" id="s-cb">
+  <section class="panel"><div class="phead"><h3 class="h3">Puntos de golpe</h3><div class="row" style="gap:6px"><button class="btn sm ghost" data-rest="short">Descanso corto</button><button class="btn sm ghost" data-rest="long">Descanso largo</button></div></div>
+   <div class="hp3"><label><small>Actuales</small><input class="inp mono" type="number" data-n="hp" value="${esc(ch.hp??R.max)}"></label><label><small>Temporales</small><input class="inp mono" type="number" min="0" data-n="tmp" value="${esc(ch.tmp||'')}" placeholder="0"></label><div><small>Totales</small><b class="mono">${R.max}</b>${ch.maxO?'<small class="tag ix">manual</small>':''}</div></div>
+   <div class="hpbar" style="height:9px;margin:10px 0"><i style="width:${clamp((Number(ch.hp??R.max))/R.max*100,0,100)}%;background:${(ch.hp??R.max)/R.max<.3?'var(--bad)':(ch.hp??R.max)/R.max<.6?'var(--warn)':'var(--ok)'}"></i></div>
+   <div class="row" style="flex-wrap:nowrap"><input class="inp mono" id="hpAmt" type="number" min="0" placeholder="Cant." style="width:84px" aria-label="Cantidad"><button class="btn sm danger" data-hp="dmg">Daño</button><button class="btn sm" data-hp="heal">Curar</button><button class="btn sm ghost" data-hp="tmp">Temp</button></div>
+   <details class="why" open><summary>De dónde salen los ${R.max} PG</summary><ul>${(ch.maxO?[`Total fijado a mano en ${ch.maxO} (el cálculo daría ${R.maxAuto}).`]:R.hpParts).map(p=>`<li>${esc(p)}</li>`).join('')}</ul><div class="row" style="gap:6px;margin-top:6px"><label class="mini">Ajuste <input class="inp mono" type="number" data-n="hpAdj" value="${ch.hpAdj||''}" placeholder="0" title="Por ejemplo si tirás los dados de golpe"></label><label class="mini">Fijar total <input class="inp mono" type="number" data-n="maxO" value="${ch.maxO||''}" placeholder="auto"></label></div></details>
+   <div class="ds"><span class="muted" style="font-size:.8rem">Salvaciones de muerte</span><div class="row" style="gap:4px">${[0,1,2].map(i=>`<button class="dsb ok ${(ch.ds&&ch.ds.s>i)?'on':''}" data-ds="s:${i}" aria-label="Éxito ${i+1}"></button>`).join('')}<span class="muted" style="margin:0 6px">·</span>${[0,1,2].map(i=>`<button class="dsb bad ${(ch.ds&&ch.ds.f>i)?'on':''}" data-ds="f:${i}" aria-label="Fallo ${i+1}"></button>`).join('')}<span class="roll chip st" data-roll="1d20" data-label="Salvación de muerte" style="margin-left:auto">Tirar</span></div></div>
+  </section>
+  <section class="panel"><div class="phead"><h3 class="h3">Defensa e iniciativa</h3><button class="insp ${ch.insp?'on':''}" id="shInsp" aria-pressed="${!!ch.insp}" title="Inspiración heroica">${I.star}</button></div>
+   <div class="cbx"><div class="big"><small>CA</small><b class="mono">${R.ac}</b>${ch.acO?'<small class="tag ix">manual</small>':''}</div><div class="exp">${ch.acO?`Fijada a mano en ${ch.acO}.`:esc(R.acParts.join(' · '))+(R.acShield!=null?` <span class="muted">· ${ch.shieldOn?`sin escudo: ${R.acNo}`:`al empuñar escudo: ${R.acShield} (+2)`}</span>`:'')}</div></div>
+   <div class="row" style="gap:8px;margin:6px 0 12px"><select class="sel" data-f="armor" style="width:auto">${opt('','Sin armadura',ch.armor)}${['l','m','h'].map(t=>`<optgroup label="Armadura ${ARMOR_T[t]}">${Object.entries(ARMOR).filter(([,a])=>a.t===t).map(([id,a])=>opt(id,`${a.name} (${a.ac}${a.max?a.max<99?' + Des máx. 2':' + Des':''})`,ch.armor)).join('')}</optgroup>`).join('')}</select>
+    <label class="chip" style="cursor:pointer"><input type="checkbox" data-c="shieldOn" ${ch.shieldOn?'checked':''}> Empuñar escudo</label><label class="mini">Otros <input class="inp mono" type="number" data-n="acAdj" value="${ch.acAdj||''}" placeholder="0"></label><label class="mini">Fijar <input class="inp mono" type="number" data-n="acO" value="${ch.acO||''}" placeholder="auto"></label></div>
+   <div class="cbx"><div class="big"><small>Iniciativa</small>${roll('1d20'+(R.init>=0?'+':'')+R.init,'Iniciativa · '+(ch.name||''),`<span class="mono">${sgn(R.init)}</span>`)}</div><div class="exp">${esc(R.initParts.join(' · '))}</div></div>
+   ${R.castAb?`<div class="cbx"><div class="big"><small>Ataque de conjuro</small>${roll('1d20+'+R.spAtk,'Ataque de conjuro',`<span class="mono">${sgn(R.spAtk)}</span>`)}</div><div class="exp">${AB_NAME[R.castAb]} ${sgn(R.ab[R.castAb].mod)} · competencia +${R.pb}</div></div>
+   <div class="cbx"><div class="big"><small>CD de conjuros</small><b class="mono">${R.spDC}</b></div><div class="exp">8 · ${AB_NAME[R.castAb]} ${sgn(R.ab[R.castAb].mod)} · competencia +${R.pb}</div></div>`:''}
+   <div class="cbx"><div class="big"><small>Percepción pasiva</small><b class="mono">${R.pp}</b></div><div class="exp">10 + Percepción ${sgn(R.skills.perc.val)}</div></div>
+   ${R.notes.length?`<div class="warnbox">${R.notes.map(n=>`<div>${esc(n)}</div>`).join('')}</div>`:''}
+   <div style="margin-top:10px"><div class="row" style="gap:6px">${CONDITIONS.map(k=>`<span class="chip sm ${(ch.conds||[]).includes(k[0])?'on':''}" data-cond="${esc(k[0])}" title="${esc(k[1])}">${k[0]}</span>`).join('')}</div><label class="mini" style="margin-top:8px">Agotamiento <input class="inp mono" type="number" min="0" max="6" data-n="exh" value="${ch.exh||0}"></label></div>
+  </section>
+ </div>
+
+ <section class="panel" id="s-wp"><div class="phead"><h3 class="h3">Armas</h3>${ed?`<div class="row" style="gap:6px;flex-wrap:nowrap"><select class="sel" id="wAdd" style="width:auto"><option value="">Agregar arma…</option>${['s','m'].map(cat=>`<optgroup label="${cat==='s'?'Sencillas':'Marciales'}">${Object.values(WEAPONS).filter(w=>w.cat===cat).map(w=>`<option value="${w.id}">${esc(w.name)} (${w.dmg} ${w.type})</option>`).join('')}</optgroup>`).join('')}</select></div>`:''}</div>
+  <p class="muted" style="margin:-4px 0 10px;font-size:.86rem">Entrenamiento: ${esc(R.wpnText||'—')}.</p>
+  <div class="wlist">${wl.map(({e,x})=>`<div class="wcard"><div class="wc-h"><input class="inp wname" data-wn="${e.id}" value="${esc(e.n||'')}" placeholder="${esc(x.w.name)}"><small class="muted">${esc(x.w.name)} · ${x.w.cat==='s'?'sencilla':'marcial'} · ${esc(x.props||'sin propiedades')}</small><span style="flex:1"></span><label class="mini">Mágica <input class="inp mono" type="number" min="0" max="3" data-wmb="${e.id}" value="${e.mb||''}" placeholder="+0"></label>${ed?`<button class="btn ghost icon sm" data-wdel="${e.id}" aria-label="Quitar arma">${I.x}</button>`:''}</div>
+   <ul class="wl">${x.lines.map(l=>lineHTML(l,e.n||x.w.name)).join('')}</ul>${x.notes.length?`<div class="wnotes">${x.notes.map(n=>`<div>${esc(n)}</div>`).join('')}</div>`:''}</div>`).join('')}
+   <div class="wcard un"><div class="wc-h"><b>Golpe sin armas</b><small class="muted">${R.martial?'Artes marciales':'puñetazo, patada o cabezazo'}</small></div><ul class="wl">${lineHTML({title:`Golpe (basado en ${AB_SHORT[unarmedAb]})`,atk:R.ab[unarmedAb].mod+R.pb,parts:[`${AB_SHORT[unarmedAb]} ${sgn(R.ab[unarmedAb].mod)}`,`competencia +${R.pb}`],dmg:[{die:unarmedDie,m:R.ab[unarmedAb].mod,label:''}],type:'contundente'},'Golpe sin armas')}</ul></div>
+   ${(ch.attacks||[]).filter(a=>a.n).length?`<div class="wcard"><div class="wc-h"><b>Otros ataques</b></div><ul class="wl">${ch.attacks.filter(a=>a.n).map(a=>`<li><span class="wl-t">${esc(a.n)}:</span> ${roll('1d20'+(/^[+-]/.test(a.b||'')?a.b:'+'+(Number(a.b)||0)),a.n,esc(a.b||'+0')+' a impactar')}${a.d?` | ${roll(String(a.d).replace(/\s/g,''),'Daño · '+a.n,esc(a.d))} daño`:''}</li>`).join('')}</ul></div>`:''}
+  </div>
+ </section>
+
+ <section class="panel" id="s-sk"><div class="phead"><h3 class="h3">Habilidades competentes y rasgos especiales</h3></div>
+  ${ed?`<div class="picks">${clsSkN?skPick('clsSk',clsSkL,clsSel,clsSkN,`Habilidades de ${ch.cls}`):''}${spSkN?skPick('spSk',sp.skOpt[1],spSel,spSkN,sp.skOpt[2]):''}${featSk?skPick('featSk',ALL_SK,featSel,3,'Dote Habilidoso'):''}${R.expMax?skPick('exp',Object.keys(R.sk),(ch.exp||[]).filter(k=>R.sk[k]),R.expMax,cr.expFrom||'Pericia'):''}</div>`:''}
+  <div class="sklist">${Object.keys(R.sk).length?Object.keys(R.sk).sort((a,b)=>SK_NAME[a].localeCompare(SK_NAME[b])).map(k=>{ const s=R.skills[k]; return `<div class="skr">${roll('1d20'+(s.val>=0?'+':'')+s.val,SK_NAME[k],`<span class="mono">${sgn(s.val)}</span>`)}<div><b>${SK_NAME[k]}</b>${s.exp?' <span class="tag">Pericia</span>':''}<div class="src">${esc(R.sk[k].join(' · '))} — ${esc(s.parts.join(', '))}</div></div></div>`; }).join(''):`<p class="muted">${need('Todavía no tenés habilidades competentes: elegí las de tu clase arriba.')}</p>`}</div>
+  <details class="why"><summary>Todas las habilidades</summary><div class="skills">${SKILLS.map(([k,n,a])=>`<div class="skl"><span class="nm">${n} <small class="muted">${AB_SHORT[a]}</small></span>${R.skills[k].prof?'<span class="muted">●</span>':''}${roll('1d20'+(R.skills[k].val>=0?'+':'')+R.skills[k].val,n,`<span class="mono">${sgn(R.skills[k].val)}</span>`)}</div>`).join('')}</div></details>
+  <div class="grid2" style="margin-top:12px">
+   <div class="trbox"><div class="eyebrow">Otras competencias</div>
+    <div class="tr"><b>Tiradas de salvación</b> <small class="src">Clase (${esc(ch.cls||'—')})</small><div>${AB_KEYS.filter(k=>R.saves[k].prof).map(k=>AB_NAME[k]).join(', ')||'—'}</div></div>
+    <div class="tr"><b>Armas</b> <small class="src">Clase${ch.clsOpt&&/Protector|Guardián/.test(ch.clsOpt)?' + '+esc(R.choice.name)+' ('+esc(ch.clsOpt)+')':''}</small><div>${esc(R.wpnText||'—')}</div></div>
+    <div class="tr"><b>Armaduras</b> <small class="src">Clase</small><div>${esc(R.armText)}</div></div>
+    ${bg?`<div class="tr"><b>Herramientas</b> <small class="src">Trasfondo (${esc(bg.name)})</small><div>${esc(bg.tool)}</div></div>`:''}
+    <label class="f" style="margin-top:6px"><span>Idiomas <small class="muted">Común + 2 a elección${cr.langs?' + '+cr.langs+' (clase)':''}</small></span><input class="inp" data-t="langs" value="${esc(ch.langs||'')}" placeholder="Común, Élfico, Silvano${cr.langs?', '+cr.langs:''}"></label>
+   </div>
+   <div class="trbox"><div class="eyebrow">Dotes</div>${featsList||'<p class="muted">Sin dotes todavía.</p>'}</div>
+  </div>
+  <div class="trbox" style="margin-top:12px"><div class="eyebrow">Rasgos de clase${cl?` · ${esc(cl.name)} nivel ${R.L}`:''}</div>
+   ${R.choice&&ch.clsOpt&&!R.choice.free?`<div class="tr"><b>${esc(R.choice.name)}: ${esc(ch.clsOpt)}</b> <small class="src">${esc(cl.name)} nv ${R.choice.lvl}</small><div>${esc(R.choice.opts[ch.clsOpt])}</div></div>`:''}
+   ${R.style?`<div class="tr"><b>Estilo de combate: ${esc(R.style)}</b> <small class="src">${esc(cl.name)} nv ${cr.style}</small><div>${esc(FIGHT_STYLES[R.style])}</div></div>`:''}
+   ${clsFeats.filter(f=>!(R.choice&&f[1]===R.choice.name&&ch.clsOpt)).map(f=>`<div class="tr"><b>${esc(f[1])}</b> <small class="src">${esc(cl.name)} nv ${f[0]}</small><div>${esc(f[2])}</div></div>`).join('')||(!cl?'<p class="muted">Elegí una clase para ver sus rasgos.</p>':'')}
+   ${subFeats.map(f=>`<div class="tr"><b>${esc(f[1])}</b> <small class="src">${esc(ch.sub)} nv ${f[0]}</small><div>${esc(f[2])}</div></div>`).join('')}
+   ${ch.sub&&!subFeats.length?`<p class="muted" style="font-size:.88rem">Los rasgos de ${esc(ch.sub)} no están cargados; anotalos abajo.</p>`:''}
+   <label class="f" style="margin-top:8px"><span>Notas de rasgos</span><textarea class="inp" data-t="traits" rows="3" placeholder="Rasgos de subclase, invocaciones, dones, objetos especiales…">${esc(ch.traits||'')}</textarea></label>
+  </div>
+ </section>
+
+ <section class="panel" id="s-inv"><div class="phead"><h3 class="h3">Inventario</h3>${ed?`<div class="row" style="gap:6px">${cr.equip?`<button class="btn sm ghost" id="invKit">Agregar equipo inicial de ${esc(ch.cls)}</button>`:''}<button class="btn sm" id="invAdd">${I.plus} Objeto</button></div>`:''}</div>
+  <div class="coins">${COINS.map(([k,t])=>`<label><small>${t}</small><input class="inp mono" data-coin="${k}" type="number" min="0" value="${esc((ch.coins||{})[k]||'')}" placeholder="0"></label>`).join('')}</div>
+  <div class="inv">${(ch.items||[]).map(it=>`<div class="invr"><input class="inp mono" type="number" min="0" data-iq="${it.id}" value="${esc(it.q??1)}" style="width:62px" aria-label="Cantidad"><input class="inp" data-in="${it.id}" value="${esc(it.n||'')}" placeholder="Objeto"><input class="inp" data-inote="${it.id}" value="${esc(it.note||'')}" placeholder="Notas"><button class="btn ghost icon sm" data-idel="${it.id}" aria-label="Quitar">${I.x}</button></div>`).join('')||'<p class="muted" style="margin:0">Sin objetos.</p>'}</div>
+  <p class="muted" style="font-size:.84rem;margin:10px 0 0">La armadura y las armas que usás se eligen en Defensa y en Armas.${bg?` Tu trasfondo te da su equipo o 50 po; anotalo acá.`:''}</p>
+  ${ch.invNotes?`<label class="f" style="margin-top:8px"><span>Notas de equipo anteriores</span><textarea class="inp" data-t="invNotes" rows="3">${esc(ch.invNotes)}</textarea></label>`:''}
+ </section>
+
+ ${R.cantripMax||R.prepMax||(ch.cantrips||[]).length||(ch.spellsL||[]).length?`<div class="grid2" id="s-sp">
+  <section class="panel"><div class="phead"><h3 class="h3">Trucos</h3><span class="${(ch.cantrips||[]).length<R.cantripMax?'need':'muted'}">${(ch.cantrips||[]).length}/${R.cantripMax}</span>${ed?`<button class="btn sm" data-pickspell="c">${I.plus} Elegir</button>`:''}</div>
+   ${R.castAb?`<p class="muted" style="margin:-4px 0 8px;font-size:.86rem">Usan ${AB_NAME[R.castAb]}: ataque ${sgn(R.spAtk)}, CD ${R.spDC}. Se usan sin gastar espacios.</p>`:''}
+   ${(ch.cantrips||[]).map(n=>spellRow(n,0)).join('')||'<p class="muted" style="margin:0">Sin trucos.</p>'}</section>
+  <section class="panel"><div class="phead"><h3 class="h3">Conjuros</h3><span class="${(ch.spellsL||[]).length<R.prepMax?'need':'muted'}">${(ch.spellsL||[]).length}/${R.prepMax} preparados</span>${ed?`<button class="btn sm" data-pickspell="s">${I.plus} Elegir</button>`:''}</div>
+   <div class="slots2">${slotsHTML||'<p class="muted" style="margin:0">Todavía no tenés espacios de conjuro.</p>'}</div>
+   ${[1,2,3,4,5,6,7,8,9].map(l=>{ const ls=(ch.spellsL||[]).filter(n=>((spByName(n)||{}).level||1)===l); return ls.length?`<div class="eyebrow" style="margin:12px 0 4px">Nivel ${l}</div>${ls.map(n=>spellRow(n,l)).join('')}`:''; }).join('')||'<p class="muted" style="margin:8px 0 0">Sin conjuros preparados.</p>'}
+   ${ch.spellNotes?`<label class="f" style="margin-top:8px"><span>Notas de conjuros anteriores</span><textarea class="inp" data-t="spellNotes" rows="3">${esc(ch.spellNotes)}</textarea></label>`:''}
+  </section></div>`:''}
+ </fieldset></div>`;
+ /* ---- eventos ---- */
+ const root=$('.sheet',v);
+ root.querySelectorAll('[data-jump]').forEach(a=>a.onclick=e=>{ e.preventDefault(); $('#'+a.dataset.jump)?.scrollIntoView({behavior:'smooth',block:'start'}); });
+ if(!ed) return;
+ const saved=()=>{ const s=$('#shSaved'); if(s){ s.textContent=Auth.on?'Guardando…':'Guardado'; clearTimeout(saved.t); saved.t=setTimeout(()=>{ if(s.isConnected) s.textContent=Auth.on?'Guardado en tu cuenta':'Guardado'; },1400); } };
+ const save=()=>{ applyDerived(ch,charRules(ch)); Store.put('characters',ch); saved(); };
+ const rr=()=>{ const y=window.scrollY; save(); render(true); requestAnimationFrame(()=>window.scrollTo(0,y)); };
+ const byId=(arr,id)=>(arr||[]).find(x=>x.id===id);
+ root.addEventListener('input',e=>{ const t=e.target, d=t.dataset;
+  if(d.t){ ch[d.t]=t.value; if(d.t==='name') $('.sh-av',root).textContent=(t.value||'?')[0]; save(); }
+  else if(d.wn){ const w=byId(ch.weapons,d.wn); if(w){ w.n=t.value; save(); } }
+  else if(d.in){ const it=byId(ch.items,d.in); if(it){ it.n=t.value; save(); } }
+  else if(d.inote){ const it=byId(ch.items,d.inote); if(it){ it.note=t.value; save(); } }
+  else if(d.coin){ ch.coins=Object.assign({},ch.coins,{[d.coin]:t.value===''?'':Number(t.value)}); save(); }
+  else if(d.iq){ const it=byId(ch.items,d.iq); if(it){ it.q=t.value===''?'':Number(t.value); save(); } } });
+ root.addEventListener('change',e=>{ const t=e.target, d=t.dataset;
+  if(d.f){ const f=d.f, old=ch[f]; ch[f]=t.value;
+   if(f==='bg'){ ch.bgAsi=suggestBgAsi(ch.cls,t.value); if(!ch.feat||ch.feat===(BACKGROUNDS[old]||{}).feat) ch.feat=''; }
+   if(f==='feat'&&!t.value) ch.feat='';
+   if(f==='cls'){ ch.clsOpt=''; ch.style=''; ch.sub=''; ch.clsSk=[]; const b=JSON.stringify(ch.base||{}); if(b===JSON.stringify(suggestAbilities(old))||AB_KEYS.every(k=>Number((ch.base||{})[k]||10)===10)){ ch.base=suggestAbilities(t.value); if(ch.bg) ch.bgAsi=suggestBgAsi(t.value,ch.bg); toast('Reordené las características para '+t.value+'.'); } }
+   if(f==='species'){ ch.lineage=''; ch.size=''; ch.spSk=[]; ch.ctype=''; const sp2=speciesRule(t.value); if(sp2&&sp2.size&&!sp2.size.includes(' o ')) ch.size=sp2.size; }
+   if(f==='armor'&&!t.value) ch.armor='';
+   rr(); }
+  else if(d.n){ const v2=t.value===''?'':Number(t.value); ch[d.n]=d.n==='level'?clamp(Number(t.value)||1,1,20):v2; if(d.n==='hp'||d.n==='tmp'){ save(); syncCombatHP(ch); } else rr(); }
+  else if(d.c){ ch[d.c]=t.checked; if(d.c==='shieldOn'&&t.checked) ch.hasShield=true; rr(); }
+  else if(d.base){ ch.base=Object.assign({},ch.base,{[d.base]:clamp(Number(t.value)||10,1,30)}); rr(); }
+  else if(d.bga){ ch.bgAsi=Object.assign({},ch.bgAsi,{[d.bga]:Number(t.value)||0}); rr(); }
+  else if(d.asi){ ch.asi=Object.assign({},ch.asi,{[d.asi]:Number(t.value)||0}); rr(); }
+  else if(d.wmb){ const w=byId(ch.weapons,d.wmb); if(w){ w.mb=Number(t.value)||0; rr(); } }
+  else if(t.id==='wAdd'&&t.value){ ch.weapons=[...(ch.weapons||[]),{id:uid(),w:t.value,mb:0}]; rr(); } });
+ root.addEventListener('click',e=>{ const t=e.target.closest('button,[data-cond]'); if(!t) return; const d=t.dataset;
+  if(d.pick){ const arr=(d.pick==='exp'?(ch.exp||[]).filter(k=>R.sk[k]):(ch[d.pick]||[])).slice(), k=d.k, i=arr.indexOf(k); if(i>=0) arr.splice(i,1); else { if(d.full){ toast('Ya elegiste el máximo; quitá una primero.'); return; } arr.push(k); } ch[d.pick]=arr; rr(); }
+  else if(d.wdel){ ch.weapons=ch.weapons.filter(w=>w.id!==d.wdel); rr(); }
+  else if(d.idel){ ch.items=ch.items.filter(w=>w.id!==d.idel); rr(); }
+  else if(t.id==='invAdd'){ ch.items=[...(ch.items||[]),{id:uid(),n:'',q:1}]; rr(); setTimeout(()=>{ const l=$$('[data-in]',v).pop(); l&&l.focus(); },60); }
+  else if(t.id==='invKit'){ starterKit(ch); rr(); toast('Equipo inicial agregado.'); }
+  else if(t.id==='abStd'){ ch.base=suggestAbilities(ch.cls); if(ch.bg) ch.bgAsi=suggestBgAsi(ch.cls,ch.bg); rr(); toast('Características ordenadas para '+(ch.cls||'tu clase')+'.'); }
+  else if(d.pickspell){ spellPicker(ch,R,d.pickspell,rr); }
+  else if(d.spdel){ ch[d.spdel]=(ch[d.spdel]||[]).filter(n=>n!==d.n); rr(); }
+  else if(d.cast){ const lv=Number(d.lv)||1;
+   if(R.pact){ if(lv>R.pact.lv){ toast('Ese conjuro es de nivel más alto que tus espacios de pacto.','bad'); return; } if((ch.pactU||0)>=R.pact.n){ toast('No te quedan espacios de pacto. Recuperalos con un descanso corto.','bad'); return; } ch.pactU=(ch.pactU||0)+1; toast(`Lanzaste ${d.cast} (espacio de pacto de nivel ${R.pact.lv}).`); rr(); return; }
+   const su=Object.assign({},ch.slotsU); let used=0; for(let l=lv;l<=R.slots.length;l++){ if((su[l]||0)<R.slots[l-1]){ su[l]=(su[l]||0)+1; used=l; break; } }
+   if(!used){ toast('No te quedan espacios de ese nivel o superior.','bad'); return; } ch.slotsU=su; toast(`Lanzaste ${d.cast} con un espacio de nivel ${used}.`); rr(); }
+  else if(d.slot){ const [l,j]=d.slot.split(':').map(Number), u=(ch.slotsU||{})[l]||0; ch.slotsU=Object.assign({},ch.slotsU,{[l]:j<u?j:j+1}); rr(); }
+  else if(d.pact!==undefined){ const j=Number(d.pact), u=ch.pactU||0; ch.pactU=j<u?j:j+1; rr(); }
+  else if(d.rest){ if(d.rest==='long'){ ch.hp=R.max; ch.tmp=0; ch.ds={s:0,f:0}; ch.slotsU={}; ch.pactU=0; ch.exh=Math.max(0,(Number(ch.exh)||0)-1); toast('Descanso largo: PG y espacios recuperados.'); } else { ch.pactU=0; toast(R.pact?'Descanso corto: espacios de pacto recuperados. Podés gastar dados de golpe para curarte.':'Descanso corto: podés gastar dados de golpe para curarte.'); } rr(); syncCombatHP(ch); }
+  else if(d.ds){ const [k,i]=d.ds.split(':'), s=Object.assign({s:0,f:0},ch.ds); s[k]=(s[k]>+i)?+i:+i+1; ch.ds=s; rr(); if(s.s===3) toast(`${ch.name||'El personaje'} se estabiliza.`); if(s.f===3) toast(`${ch.name||'El personaje'} ha muerto.`,'bad'); }
+  else if(d.cond){ const n=d.cond, l=ch.conds||[]; ch.conds=l.includes(n)?l.filter(z=>z!==n):[...l,n]; rr(); }
+  else if(d.hp){ const n=Number($('#hpAmt').value)||0; if(!n){ $('#hpAmt').focus(); return; } let hp=Number(ch.hp??R.max)||0, tmp=Number(ch.tmp)||0;
+   if(d.hp==='dmg'){ let x=n; if(tmp){ const u=Math.min(tmp,x); tmp-=u; x-=u; } hp=Math.max(0,hp-x); } else if(d.hp==='heal'){ hp=Math.min(R.max,hp+n); if(hp>0) ch.ds={s:0,f:0}; } else tmp=Math.max(tmp,n);
+   ch.hp=hp; ch.tmp=tmp; rr(); syncCombatHP(ch); }
+  else if(t.id==='shInsp'){ ch.insp=!ch.insp; rr(); }
+  else if(t.id==='shMore') sheetMenu(ch,t); });
+ $('#shCombat')?.addEventListener('click',()=>{ const cs=CS(); if(cs.list.find(k=>k.ref===ch.id)){ toast('Ya está en el combate.'); return; } cs.list.push({id:uid(),name:ch.name||'PJ',kind:'pj',ref:ch.id,init:null,dex:R.ab.dex.mod,ac:R.ac,hp:ch.hp??R.max,max:R.max,tmp:ch.tmp||0,conds:[],conc:false,ds:{s:0,f:0},level:R.L}); clog(`Se une ${ch.name}`); saveCombat(); toast(`${ch.name} entra al combate.`); });
+};
+function vFichaOld(v){ const c=Store.data.characters[FICHA.id];
+ if(!c){ v.innerHTML=`<div class="wrap"><div class="empty"><div class="h3">No encuentro esa ficha</div>Puede que se haya borrado o que ya no estés en esa campaña.<div style="margin-top:12px"><button class="btn" data-go="${getMode()==='player'?'jugador':'personajes'}">${I.back} Volver</button></div></div></div>`; return; }
+ v.innerHTML=`<div class="wrap"><div class="panel sh-sum"><div class="av" style="background:${esc(c.color||'#d6a44c')};width:64px;height:64px;font-size:1.8rem">${esc((c.name||'?')[0])}</div><div><h2 class="h2">${esc(c.name||'Sin nombre')}</h2><div class="muted">${esc([c.species,c.cls&&(c.cls+(c.sub?' · '+c.sub:'')),'Nivel '+(c.level||1)].filter(Boolean).join(' · '))}</div><div class="muted" style="font-size:.85rem">Jugador: ${esc(c.ownerName||'')}</div><p class="muted" style="font-size:.88rem">Solo su jugador y el DM ven la ficha completa.</p><button class="btn" data-go="jugador">${I.back} Volver</button></div></div></div>`; }
+/* ----- Lore, en su propia vista ----- */
+const LORE_FIELDS=[['look','Apariencia',4,'Cómo se ve: rasgos, ropa, marcas…'],['pers','Rasgos de personalidad',3,''],['ideals','Ideales',2,''],['bonds','Vínculos',2,''],['flaws','Defectos',2,''],['story','Historia',10,'De dónde viene, qué le pasó, por qué se hizo aventurero…'],['allies','Aliados, enemigos y organizaciones',4,''],['lNotes','Objetivos y notas',5,'']];
+function vLore(v,ch,ed){
+ const back='ficha/'+ch.id;
+ v.innerHTML=`<div class="wrap sheet lore"><div class="panel sh-head"><button class="btn ghost icon" data-go="${back}" aria-label="Volver a la hoja">${I.back}</button><div class="av sh-av" style="background:${esc(ch.color||'#d6a44c')}">${esc((ch.name||'?')[0])}</div><div class="sh-id"><span class="eyebrow">Lore</span><h2 class="h1" style="margin:0">${esc(ch.name||'Sin nombre')}${ch.nick?` <small class="muted" style="font-size:.5em">“${esc(ch.nick)}”</small>`:''}</h2><div class="sh-meta"><span>${esc([ch.species,ch.cls,ch.bg].filter(Boolean).join(' · '))}</span><span class="sh-saved muted" id="shSaved"></span></div></div><div class="sh-act"><button class="btn sm" data-go="${back}">Volver a la hoja</button></div></div>
+ <fieldset class="sh-body" ${ed?'':'disabled'}>
+  <section class="panel"><div class="lore-mini">${[['align','Alineamiento'],['age','Edad'],['height','Altura'],['weight','Peso'],['eyes','Ojos'],['hair','Pelo'],['skin','Piel'],['faith','Fe o deidad']].map(([k,t])=>`<label class="f"><span>${t}</span><input class="inp" data-t="${k}" value="${esc(ch[k]||'')}"></label>`).join('')}</div></section>
+  <div class="grid2">${LORE_FIELDS.map(([k,t,r,ph])=>`<section class="panel ${k==='story'?'span2':''}"><h3 class="h3">${t}</h3><textarea class="inp" data-t="${k}" rows="${r}" placeholder="${esc(ph)}">${esc(ch[k]||'')}</textarea></section>`).join('')}</div>
+ </fieldset></div>`;
+ if(!ed) return;
+ $('.lore',v).addEventListener('input',e=>{ const d=e.target.dataset; if(!d.t) return; ch[d.t]=e.target.value; Store.put('characters',ch); const s=$('#shSaved'); if(s){ s.textContent='Guardado'; } });
+}
