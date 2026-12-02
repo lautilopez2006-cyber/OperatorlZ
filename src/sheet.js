@@ -46,6 +46,23 @@ quickChar=function(opts={}){
  $('[data-s]',md.el).onclick=ok; md.el.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.tagName==='INPUT') ok(); });
 };
 
+function sheetAct(t,ch,R,rr,root){ const d=t.dataset;
+  if(d.cast){ const lv=Number(d.lv)||1;
+   if(R.pact){ if(lv>R.pact.lv){ toast('Ese conjuro es de nivel más alto que tus espacios de pacto.','bad'); return true; } if((ch.pactU||0)>=R.pact.n){ toast('No te quedan espacios de pacto. Recuperalos con un descanso corto.','bad'); return true; } ch.pactU=(ch.pactU||0)+1; toast(`Lanzaste ${d.cast} (espacio de pacto de nivel ${R.pact.lv}).`); rr(); return true; }
+   const su=Object.assign({},ch.slotsU); let used=0; for(let l=lv;l<=R.slots.length;l++){ if((su[l]||0)<R.slots[l-1]){ su[l]=(su[l]||0)+1; used=l; break; } }
+   if(!used){ toast('No te quedan espacios de ese nivel o superior.','bad'); return true; } ch.slotsU=su; toast(`Lanzaste ${d.cast} con un espacio de nivel ${used}.`); rr(); }
+  else if(d.slot){ const [l,j]=d.slot.split(':').map(Number), u=(ch.slotsU||{})[l]||0; ch.slotsU=Object.assign({},ch.slotsU,{[l]:j<u?j:j+1}); rr(); }
+  else if(d.pact!==undefined){ const j=Number(d.pact), u=ch.pactU||0; ch.pactU=j<u?j:j+1; rr(); }
+  else if(d.rest){ if(d.rest==='long'){ ch.hp=R.max; ch.tmp=0; ch.ds={s:0,f:0}; ch.slotsU={}; ch.pactU=0; ch.exh=Math.max(0,(Number(ch.exh)||0)-1); toast('Descanso largo: PG y espacios recuperados.'); } else { ch.pactU=0; toast(R.pact?'Descanso corto: espacios de pacto recuperados. Podés gastar dados de golpe para curarte.':'Descanso corto: podés gastar dados de golpe para curarte.'); } rr(); syncCombatHP(ch); }
+  else if(d.ds){ const [k,i]=d.ds.split(':'), s=Object.assign({s:0,f:0},ch.ds); s[k]=(s[k]>+i)?+i:+i+1; ch.ds=s; rr(); if(s.s===3) toast(`${ch.name||'El personaje'} se estabiliza.`); if(s.f===3) toast(`${ch.name||'El personaje'} ha muerto.`,'bad'); }
+  else if(d.cond){ const n=d.cond, l=ch.conds||[]; ch.conds=l.includes(n)?l.filter(z=>z!==n):[...l,n]; rr(); }
+  else if(d.hp){ const n=Number($('#hpAmt',root).value)||0; if(!n){ $('#hpAmt',root).focus(); return true; } let hp=Number(ch.hp??R.max)||0, tmp=Number(ch.tmp)||0;
+   if(d.hp==='dmg'){ let x=n; if(tmp){ const u=Math.min(tmp,x); tmp-=u; x-=u; } hp=Math.max(0,hp-x); } else if(d.hp==='heal'){ hp=Math.min(R.max,hp+n); if(hp>0) ch.ds={s:0,f:0}; } else tmp=Math.max(tmp,n);
+   ch.hp=hp; ch.tmp=tmp; rr(); syncCombatHP(ch); }
+  else if(t.id==='shInsp'){ ch.insp=!ch.insp; rr(); }
+  else return false;
+  return true;
+}
 /* ----- Selector de conjuros ----- */
 function spellPicker(c,R,kind,onDone){
  const isC=kind==='c', key=isC?'cantrips':'spellsL', cur=new Set(c[key]||[]);
@@ -268,19 +285,7 @@ vFicha=function(v){
   else if(t.id==='abStd'){ ch.base=suggestAbilities(ch.cls); if(ch.bg) ch.bgAsi=suggestBgAsi(ch.cls,ch.bg); rr(); toast('Características ordenadas para '+(ch.cls||'tu clase')+'.'); }
   else if(d.pickspell){ spellPicker(ch,R,d.pickspell,rr); }
   else if(d.spdel){ ch[d.spdel]=(ch[d.spdel]||[]).filter(n=>n!==d.n); rr(); }
-  else if(d.cast){ const lv=Number(d.lv)||1;
-   if(R.pact){ if(lv>R.pact.lv){ toast('Ese conjuro es de nivel más alto que tus espacios de pacto.','bad'); return; } if((ch.pactU||0)>=R.pact.n){ toast('No te quedan espacios de pacto. Recuperalos con un descanso corto.','bad'); return; } ch.pactU=(ch.pactU||0)+1; toast(`Lanzaste ${d.cast} (espacio de pacto de nivel ${R.pact.lv}).`); rr(); return; }
-   const su=Object.assign({},ch.slotsU); let used=0; for(let l=lv;l<=R.slots.length;l++){ if((su[l]||0)<R.slots[l-1]){ su[l]=(su[l]||0)+1; used=l; break; } }
-   if(!used){ toast('No te quedan espacios de ese nivel o superior.','bad'); return; } ch.slotsU=su; toast(`Lanzaste ${d.cast} con un espacio de nivel ${used}.`); rr(); }
-  else if(d.slot){ const [l,j]=d.slot.split(':').map(Number), u=(ch.slotsU||{})[l]||0; ch.slotsU=Object.assign({},ch.slotsU,{[l]:j<u?j:j+1}); rr(); }
-  else if(d.pact!==undefined){ const j=Number(d.pact), u=ch.pactU||0; ch.pactU=j<u?j:j+1; rr(); }
-  else if(d.rest){ if(d.rest==='long'){ ch.hp=R.max; ch.tmp=0; ch.ds={s:0,f:0}; ch.slotsU={}; ch.pactU=0; ch.exh=Math.max(0,(Number(ch.exh)||0)-1); toast('Descanso largo: PG y espacios recuperados.'); } else { ch.pactU=0; toast(R.pact?'Descanso corto: espacios de pacto recuperados. Podés gastar dados de golpe para curarte.':'Descanso corto: podés gastar dados de golpe para curarte.'); } rr(); syncCombatHP(ch); }
-  else if(d.ds){ const [k,i]=d.ds.split(':'), s=Object.assign({s:0,f:0},ch.ds); s[k]=(s[k]>+i)?+i:+i+1; ch.ds=s; rr(); if(s.s===3) toast(`${ch.name||'El personaje'} se estabiliza.`); if(s.f===3) toast(`${ch.name||'El personaje'} ha muerto.`,'bad'); }
-  else if(d.cond){ const n=d.cond, l=ch.conds||[]; ch.conds=l.includes(n)?l.filter(z=>z!==n):[...l,n]; rr(); }
-  else if(d.hp){ const n=Number($('#hpAmt').value)||0; if(!n){ $('#hpAmt').focus(); return; } let hp=Number(ch.hp??R.max)||0, tmp=Number(ch.tmp)||0;
-   if(d.hp==='dmg'){ let x=n; if(tmp){ const u=Math.min(tmp,x); tmp-=u; x-=u; } hp=Math.max(0,hp-x); } else if(d.hp==='heal'){ hp=Math.min(R.max,hp+n); if(hp>0) ch.ds={s:0,f:0}; } else tmp=Math.max(tmp,n);
-   ch.hp=hp; ch.tmp=tmp; rr(); syncCombatHP(ch); }
-  else if(t.id==='shInsp'){ ch.insp=!ch.insp; rr(); }
+  else if(sheetAct(t,ch,R,rr,root)) return;
   else if(t.id==='shMore') sheetMenu(ch,t); });
  $('#shCombat')?.addEventListener('click',()=>{ const cs=CS(); if(cs.list.find(k=>k.ref===ch.id)){ toast('Ya está en el combate.'); return; } cs.list.push({id:uid(),name:ch.name||'PJ',kind:'pj',ref:ch.id,init:null,dex:R.ab.dex.mod,ac:R.ac,hp:ch.hp??R.max,max:R.max,tmp:ch.tmp||0,conds:[],conc:false,ds:{s:0,f:0},level:R.L}); clog(`Se une ${ch.name}`); saveCombat(); toast(`${ch.name} entra al combate.`); });
 };
