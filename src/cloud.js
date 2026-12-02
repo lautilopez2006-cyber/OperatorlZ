@@ -36,7 +36,8 @@ const Camp={
 };
 
 const SYNC_COLS=COLS.filter(c=>c!=='characters');
-const BLOB_ST={maps:1,wiki:1,manuals:1};
+const BLOB_ST={maps:1,wiki:1,manuals:1,pdfs:1};
+const BIG=6*1024*1024;
 const Sync={
  seq:0, dirty:{}, base:{}, bmeta:{}, remoteB:{}, timer:0, busy:false, pushing:false, campSig:'', charFull:false, state:'idle', firstDone:false,
  k(n){ return 'oz:'+n+':'+Auth.user.id; },
@@ -150,7 +151,8 @@ async function wipeLocal(){
 /* ===== Archivos: capas de mapas, wiki importada y texto de los manuales ===== */
 const _idbSet=IDB.set.bind(IDB), _idbGet=IDB.get.bind(IDB), _idbDel=IDB.del.bind(IDB);
 const Blobs={
- q:new Map(), running:false,
+ q:new Map(), running:false, prog:{}, subs:new Set(),
+ emitP(key){ for(const f of this.subs) try{ f(key) }catch(e){} },
  key(st,k){ return st+':'+k; },
  async encode(v){
   if(v instanceof Blob) return {body:v,type:'blob:'+(v.type||'')};
@@ -163,26 +165,46 @@ const Blobs={
   if(t==='json+gzip'){ const s=b.stream().pipeThrough(new DecompressionStream('gzip')); return JSON.parse(await new Response(s).text()); }
   return JSON.parse(await b.text()); },
  up(st,k,v){ if(!Auth.on||!BLOB_ST[st]) return; const key=this.key(st,k); this.bmetaSet(key,Date.now());
-  debounce('blob:'+key,()=>{ this.q.set(key,{op:'put',st,k}); this.run(); },st==='manuals'?6000:2500); },
+  debounce('blob:'+key,()=>{ this.q.set(key,{op:'put',st,k}); this.emitP(key); this.run(); },st==='manuals'?6000:st==='pdfs'?300:2500); },
  del(st,k){ if(!Auth.on||!BLOB_ST[st]) return; const key=this.key(st,k); delete Sync.bmeta[key]; lsSet(Sync.k('bmeta'),Sync.bmeta); this.q.set(key,{op:'del',st,k}); this.run(); },
  bmetaSet(key,t){ Sync.bmeta[key]=t; lsSet(Sync.k('bmeta'),Sync.bmeta); },
  async run(){ if(this.running) return; this.running=true;
   try{ while(this.q.size&&Auth.on){ const [key,job]=this.q.entries().next().value; this.q.delete(key);
     try{
      if(job.op==='put'){ const v=await _idbGet(job.k,job.st); if(v==null) continue; const e=await this.encode(v); const t=Sync.bmeta[key]||Date.now();
-      await api('/blob?k='+encodeURIComponent(key),{method:'PUT',raw:true,body:e.body,headers:{'X-Type':e.type,'X-Updated':String(t)}}); this.bmetaSet(key,t); }
+      if(e.body.size>BIG||job.st==='pdfs') await this.putChunked(key,e.body,e.type,t);
+      else await api('/blob?k='+encodeURIComponent(key),{method:'PUT',raw:true,body:e.body,headers:{'X-Type':e.type,'X-Updated':String(t)}});
+      this.bmetaSet(key,t); Sync.remoteB[key]={k:key,type:e.type,size:e.body.size,updated:t,del:0}; delete this.prog[key]; this.emitP(key); }
      else if(job.op==='del') await api('/blob?k='+encodeURIComponent(key),{method:'DELETE'});
      else if(job.op==='get') await this.fetchNow(key);
     }catch(e){ if(e.code==='offline'){ this.q.set(key,job); await new Promise(r=>setTimeout(r,10000)); } else if(e.code==='grande'||e.code==='cuota') toast(e.message,'bad'); } } }
   finally{ this.running=false; } },
- async fetchNow(key){ const rb=Sync.remoteB[key]; const r=await api('/blob?k='+encodeURIComponent(key),{blob:true}); const v=await this.decode(r);
+ async putChunked(key,blob,type,t){ const total=blob.size, CH=4*1536*1024; let off=0;
+  do{ const part=blob.slice(off,off+CH), fin=off+CH>=total; this.prog[key]={up:1,done:off,total}; this.emitP(key);
+   await api(`/blob?k=${encodeURIComponent(key)}&off=${off}&total=${total}${fin?'&final=1':''}`,{method:'PUT',raw:true,body:part,headers:{'X-Type':type,'X-Updated':String(t)}}); off+=CH; } while(off<total);
+  this.prog[key]={up:1,done:total,total}; },
+ async getChunked(key){ const info=await api('/blob?info=1&k='+encodeURIComponent(key)); const out=[]; const step=4; let got=0;
+  for(let i=0;i<info.parts;i+=step){ const r=await api(`/blob?k=${encodeURIComponent(key)}&from=${i}&to=${Math.min(info.parts-1,i+step-1)}`,{blob:true}); const b=await r.blob(); out.push(b); got+=b.size; this.prog[key]={down:1,done:got,total:info.size}; this.emitP(key); }
+  delete this.prog[key]; this.emitP(key);
+  return {blob:new Blob(out),type:info.type,updated:info.updated}; },
+ async fetchNow(key){ const rb=Sync.remoteB[key];
+  if(key.startsWith('pdfs:')||(rb&&rb.size>BIG)){ const g=await this.getChunked(key); const t=g.type||'';
+   let v; if(t.startsWith('blob:')) v=new Blob([g.blob],{type:t.slice(5)}); else if(t==='json+gzip'){ v=JSON.parse(await new Response(g.blob.stream().pipeThrough(new DecompressionStream('gzip'))).text()); } else v=JSON.parse(await g.blob.text());
+   const i=key.indexOf(':'), st=key.slice(0,i), k=key.slice(i+1); await _idbSet(k,v,st); this.bmetaSet(key,g.updated||Date.now()); this.after(st,k); return v; }
+  const r=await api('/blob?k='+encodeURIComponent(key),{blob:true}); const v=await this.decode(r);
   const i=key.indexOf(':'), st=key.slice(0,i), k=key.slice(i+1); await _idbSet(k,v,st); this.bmetaSet(key,Number(r.headers.get('X-Updated'))||(rb&&rb.updated)||Date.now());
+  this.after(st,k); return v; },
+ async after(st,k){
   if(st==='wiki'&&typeof WIKI!=='undefined'){ await WIKI.load(); if(typeof counts==='function') counts(); if(['wiki','bestiario','hechizos','objetos','especies','clases','dotes'].includes(route)) render(true); }
-  if(st==='manuals'){ manualCache.delete(k); if(route==='biblioteca') render(true); }
-  return v; },
+  if(st==='manuals'){ manualCache.delete(k); if(route==='biblioteca'&&!LB.open) render(true); } },
+ state(st,k){ const key=st+':'+k, p=this.prog[key], rb=Sync.remoteB[key];
+  if(p&&p.up) return {s:'up',pct:Math.round(p.done/p.total*100)}; if(p&&p.down) return {s:'down',pct:Math.round(p.done/p.total*100)};
+  if(this.q.has(key)) return {s:'queued'};
+  if(rb&&!rb.del) return {s:Sync.bmeta[key]?'synced':'remote'}; return {s:'local'}; },
  newer(key){ const rb=Sync.remoteB[key]; return rb&&!rb.del&&rb.updated>(Sync.bmeta[key]||0); },
  pullNewer(){ for(const [key,rb] of Object.entries(Sync.remoteB)){
    if(rb.del){ if(Sync.bmeta[key]&&rb.updated>=Sync.bmeta[key]){ const i=key.indexOf(':'); _idbDel(key.slice(i+1),key.slice(0,i)); delete Sync.bmeta[key]; } continue; }
+   if(key.startsWith('pdfs:')) continue;
    if(this.newer(key)&&!this.q.has(key)) this.q.set(key,{op:'get'}); }
   lsSet(Sync.k('bmeta'),Sync.bmeta); this.run(); },
  async uploadLocal(){ try{ const db=await IDB.open();

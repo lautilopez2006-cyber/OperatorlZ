@@ -31,7 +31,7 @@ async function pbkdf2(pass, salt) {
 const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const mkCode = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => CODE_ABC[x % CODE_ABC.length]).join(''); };
 const UNAME = /^[a-z0-9_.\-]{3,24}$/;
-const PART = 1536 * 1024, MAX_DOC = 1900 * 1024, MAX_BLOB = 60 * 1024 * 1024, QUOTA = 400 * 1024 * 1024;
+const PART = 1536 * 1024, MAX_DOC = 1900 * 1024, MAX_BLOB = 400 * 1024 * 1024, QUOTA = 4 * 1024 * 1024 * 1024, CHUNK = 4 * PART;
 const SESSION_DAYS = 365, STALE = 10 * 60e3;
 
 export class OzDB extends DurableObject {
@@ -74,7 +74,7 @@ export class OzDB extends DurableObject {
       if (p === '/recover' && m === 'POST') return this.recover(await req.json(), req);
       const u = await this.auth(req);
       if (!u) return fail('Tu sesión expiró. Volvé a ingresar.', 401, 'auth');
-      if (p === '/me') return json({ user: this.pub(u), camps: this.camps(u.id), seq: this.curSeq() });
+      if (p === '/me') return json({ user: this.pub(u), camps: this.camps(u.id), seq: this.curSeq(), used: u.bytes || 0, quota: QUOTA });
       if (p === '/logout' && m === 'POST') { this.sql.exec(`DELETE FROM sessions WHERE th=?`, u._th); return json({ ok: true }); }
       if (p === '/logout-all' && m === 'POST') { this.sql.exec(`DELETE FROM sessions WHERE uid=? AND th<>?`, u.id, u._th); return json({ ok: true }); }
       if (p === '/account' && m === 'POST') return this.account(u, await req.json());
@@ -83,7 +83,9 @@ export class OzDB extends DurableObject {
       if (p === '/blob') {
         const k = url.searchParams.get('k') || '';
         if (!k || k.length > 200) return fail('Clave inválida');
-        if (m === 'GET') return this.blobGet(u, k);
+        if (m === 'GET' && url.searchParams.has('info')) return this.blobInfo(u, k);
+        if (m === 'GET') return this.blobGet(u, k, url);
+        if (m === 'PUT' && url.searchParams.has('off')) return this.blobChunk(u, k, req, url);
         if (m === 'PUT') return this.blobPut(u, k, req);
         if (m === 'DELETE') return this.blobDel(u, k);
       }
@@ -212,12 +214,21 @@ export class OzDB extends DurableObject {
   }
 
   /* ----- Archivos (capas de mapas, wiki importada, texto de manuales) ----- */
-  blobGet(u, k) {
+  blobInfo(u, k) {
+    const b = this.one(`SELECT type,size,parts,updated,del FROM blobs WHERE uid=? AND k=?`, u.id, k);
+    if (!b || b.del) return fail('No existe', 404, 'notfound');
+    return json({ type: b.type, size: b.size, parts: b.parts, updated: b.updated, part: PART });
+  }
+  blobGet(u, k, url) {
     const b = this.one(`SELECT * FROM blobs WHERE uid=? AND k=?`, u.id, k);
     if (!b || b.del) return fail('No existe', 404, 'notfound');
-    const parts = this.all(`SELECT data FROM blobparts WHERE uid=? AND k=? ORDER BY n`, u.id, k);
-    const out = new Uint8Array(b.size); let o = 0;
-    for (const p of parts) { const a = new Uint8Array(p.data); out.set(a.subarray(0, Math.min(a.length, b.size - o)), o); o += a.length; }
+    const ranged = url && url.searchParams.has('from');
+    const from = ranged ? Math.max(0, Number(url.searchParams.get('from')) || 0) : 0, to = ranged ? Math.min(b.parts - 1, Number(url.searchParams.get('to')) || from) : b.parts - 1;
+    if (!ranged && b.size > 24 * 1024 * 1024) return fail('Archivo grande: pedilo por partes.', 413, 'ranged');
+    const parts = this.all(`SELECT data FROM blobparts WHERE uid=? AND k=? AND n>=? AND n<=? ORDER BY n`, u.id, k, from, to);
+    const len = parts.reduce((a, p) => a + new Uint8Array(p.data).length, 0);
+    const out = new Uint8Array(ranged ? len : b.size); let o = 0;
+    for (const p of parts) { const a = new Uint8Array(p.data); out.set(a.subarray(0, Math.min(a.length, out.length - o)), o); o += a.length; }
     return new Response(out, { headers: { 'Content-Type': 'application/octet-stream', 'X-Type': b.type || '', 'X-Updated': String(b.updated), 'Cache-Control': 'no-store', 'Access-Control-Expose-Headers': 'X-Type, X-Updated', ...CORS } });
   }
   async blobPut(u, k, req) {
@@ -234,6 +245,28 @@ export class OzDB extends DurableObject {
       for (let i = 0; i < n; i++) this.sql.exec(`INSERT INTO blobparts(uid,k,n,data) VALUES(?,?,?,?)`, u.id, k, i, buf.slice(i * PART, (i + 1) * PART));
       this.sql.exec(`INSERT INTO blobs(uid,k,type,size,parts,updated,del,seq) VALUES(?,?,?,?,?,?,0,?) ON CONFLICT(uid,k) DO UPDATE SET type=excluded.type,size=excluded.size,parts=excluded.parts,updated=excluded.updated,del=0,seq=excluded.seq`, u.id, k, type, buf.byteLength, n, upd, this.seq());
       this.sql.exec(`UPDATE users SET bytes=MAX(0,bytes+?) WHERE id=?`, delta, u.id);
+    });
+    return json({ ok: true, seq: this.curSeq() });
+  }
+  async blobChunk(u, k, req, url) {
+    const off = Number(url.searchParams.get('off')) || 0, total = Number(url.searchParams.get('total')) || 0, fin = url.searchParams.get('final') === '1';
+    if (off % PART) return fail('Desplazamiento inválido');
+    if (total > MAX_BLOB) return fail('El archivo es demasiado grande para la nube (máximo 400 MB).', 413, 'grande');
+    const buf = await req.arrayBuffer(); if (buf.byteLength > CHUNK) return fail('Parte demasiado grande');
+    const stage = k + '#up', upd = Number(req.headers.get('X-Updated')) || now(), type = (req.headers.get('X-Type') || '').slice(0, 60);
+    const ex = this.one(`SELECT size FROM blobs WHERE uid=? AND k=?`, u.id, k);
+    if (off === 0) { const delta = total - (ex ? ex.size || 0 : 0); if (delta > 0 && (u.bytes || 0) + delta > QUOTA) return fail('Llegaste al límite de espacio de tu cuenta (4 GB).', 413, 'cuota'); }
+    this.ctx.storage.transactionSync(() => {
+      if (off === 0) this.sql.exec(`DELETE FROM blobparts WHERE uid=? AND k=?`, u.id, stage);
+      const base = off / PART, n = Math.max(1, Math.ceil(buf.byteLength / PART));
+      for (let i = 0; i < n; i++) this.sql.exec(`INSERT OR REPLACE INTO blobparts(uid,k,n,data) VALUES(?,?,?,?)`, u.id, stage, base + i, buf.slice(i * PART, (i + 1) * PART));
+      if (fin) {
+        const parts = this.one(`SELECT COUNT(*) AS c FROM blobparts WHERE uid=? AND k=?`, u.id, stage).c;
+        this.sql.exec(`DELETE FROM blobparts WHERE uid=? AND k=?`, u.id, k);
+        this.sql.exec(`UPDATE blobparts SET k=? WHERE uid=? AND k=?`, k, u.id, stage);
+        this.sql.exec(`INSERT INTO blobs(uid,k,type,size,parts,updated,del,seq) VALUES(?,?,?,?,?,?,0,?) ON CONFLICT(uid,k) DO UPDATE SET type=excluded.type,size=excluded.size,parts=excluded.parts,updated=excluded.updated,del=0,seq=excluded.seq`, u.id, k, type, total, parts, upd, this.seq());
+        this.sql.exec(`UPDATE users SET bytes=MAX(0,bytes+?) WHERE id=?`, total - (ex ? ex.size || 0 : 0), u.id);
+      }
     });
     return json({ ok: true, seq: this.curSeq() });
   }

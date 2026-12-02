@@ -54,8 +54,9 @@ async function parsePdf(file,prog){
  const med=Number(Object.entries(sizes).sort((a,b)=>b[1]-a[1])[0]?.[0])||10;
  const pages=raw.map(ls=>linesToBlocks(ls,med));
  const ocrTodo=[]; pages.forEach((p,i)=>{ if(p.reduce((a,b)=>a+b[1].length,0)<25) ocrTodo.push(i); });
+ let meta=null; try{ const md=await doc.getMetadata(); if(md&&md.info) meta={title:md.info.Title||'',author:md.info.Author||'',subject:md.info.Subject||''}; }catch(e){}
  closeDoc(doc);
- return {content:{v:2,pages,ocrTodo},cover};
+ return {content:{v:2,pages,ocrTodo},cover,meta};
 }
 function parseText(txt,md){
  const blocks=[]; let para=[]; const fl=()=>{ if(para.length){ blocks.push(['p',para.join(' ')]); para=[]; } };
@@ -69,19 +70,21 @@ function parseHTML(html){ const d=new DOMParser().parseFromString(html,'text/htm
 async function importFiles(files,ui){
  try{ navigator.storage&&navigator.storage.persist&&navigator.storage.persist(); }catch(e){}
  for(const file of files){ const name=file.name.replace(/\.[^.]+$/,''); ui(0,`Abriendo ${file.name}…`);
-  try{ let content, cover=null; const ext=(file.name.split('.').pop()||'').toLowerCase(); const isPdf=ext==='pdf'||file.type==='application/pdf';
-   if(isPdf) ({content,cover}=await parsePdf(file,(p,t)=>ui(p,`${file.name}: ${t}`)));
+  try{ let content, cover=null, pmeta=null; const ext=(file.name.split('.').pop()||'').toLowerCase(); const isPdf=ext==='pdf'||file.type==='application/pdf';
+   if(isPdf) ({content,cover,meta:pmeta}=await parsePdf(file,(p,t)=>ui(p,`${file.name}: ${t}`)));
    else if(ext==='html'||ext==='htm') content=parseHTML(await file.text());
    else if(['txt','md','markdown'].includes(ext)) content=parseText(await file.text(),ext!=='txt');
    else { toast(`${file.name}: solo se aceptan PDF, TXT, MD o HTML.`,'bad'); continue; }
    const all=content.pages.map(p=>p.map(b=>b[1]).join(' ')).join(' ');
    const meta={id:'man-'+uid(),title:name,pages:content.pages.length,chars:all.length,color:pick(BOOK_COLORS),added:Date.now(),file:file.name,size:file.size,cover,hasPdf:isPdf,lang:all.length>400?detectLang(all):null,ocr:content.ocrTodo.length?{done:0,total:content.ocrTodo.length}:null};
+   if(pmeta){ meta.pdfTitle=pmeta.title; meta.pdfAuthor=pmeta.author; meta.pdfSubject=pmeta.subject; }
+   try{ meta.ident=identifyManual(meta,content); }catch(e){ console.warn(e); }
    ui(1,`${file.name}: guardando…`);
    if(isPdf&&!(await IDB.set(meta.id,file,'pdfs'))){ toast(`No hay espacio en el navegador para guardar el PDF de ${file.name}. Libera espacio o sube menos libros a la vez.`,'bad'); meta.hasPdf=false; }
    await IDB.set(meta.id,content); manualCache.set(meta.id,content);
    if(Store.assets&&!content.ocrTodo.length){ try{ const a=await Store.assets.upload(new Blob([JSON.stringify(content)],{type:'application/json'})); meta.assetId=a.id; meta.assetUrl=a.url; }catch(e){} }
    Store.put('manuals',meta);
-   toast(meta.ocr?`${name}: ${meta.ocr.total} páginas sin texto. Las reconozco con OCR en segundo plano.`:`${name}: ${content.pages.length} páginas listas.`);
+   toast(meta.ocr?`${name}: ${meta.ocr.total} páginas sin texto. Las reconozco con OCR en segundo plano.`:`${name}: ${content.pages.length} páginas · ${identLine(meta)}${meta.ident&&meta.ident.contents.length?' · '+meta.ident.contents.slice(0,4).join(', '):''}.`);
    if(meta.ocr) OCR.kick();
   }catch(e){ console.error(e); toast(`No pude leer ${file.name}: ${e.message||e}`,'bad'); } }
  ui(null);
@@ -96,7 +99,7 @@ const OCR={
  },
  async run(m){
   const content=await manualContent(m), doc=await openPdf(m.id); if(!content||!doc){ m.ocrFail=true; Store.put('manuals',m); return; }
-  if(!this.worker){ try{ const local=!window.claude&&location.protocol.startsWith('http'); if(local){ await loadScript(abs('vendor/ocr/tesseract.min.js')); this.worker=await Tesseract.createWorker('spa',1,{workerPath:abs('vendor/ocr/worker.min.js'),corePath:abs('vendor/ocr'),langPath:abs('vendor/ocr'),gzip:true}); } else { await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'); this.worker=await Tesseract.createWorker('spa+eng'); } }
+  if(!this.worker){ try{ const local=!window.claude&&location.protocol.startsWith('http'); if(local){ await loadScript(abs('vendor/ocr/tesseract.min.js')); this.worker=await Tesseract.createWorker(['spa','eng'],1,{workerPath:abs('vendor/ocr/worker.min.js'),corePath:abs('vendor/ocr'),langPath:abs('vendor/ocr'),gzip:true}); } else { await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'); this.worker=await Tesseract.createWorker('spa+eng'); } }
    catch(e){ m.ocrFail=true; Store.put('manuals',m); toast('No pude iniciar el reconocimiento de texto (OCR). Funciona en la versión publicada en Cloudflare con conexión a internet.','bad'); return; } }
   const todo=content.ocrTodo||[];
   while(m.ocr.done<todo.length){ const i=todo[m.ocr.done];
@@ -105,7 +108,7 @@ const OCR={
    const {data}=await this.worker.recognize(cv); cv.width=0;
    content.pages[i]=(data.text||'').split(/\n\s*\n/).map(p=>p.replace(/-\n/g,'').replace(/\s*\n\s*/g,' ').trim()).filter(p=>p.length>1).map(p=>['p',p]);
    normCache.delete(m.id+':'+i); m.ocr.done++;
-   if(m.ocr.done%4===0||m.ocr.done===todo.length){ await IDB.set(m.id,content); if(!m.lang&&m.ocr.done>=3){ m.lang=detectLang(content.pages.map(p=>p.map(b=>b[1]).join(' ')).join(' ')); } m.chars=content.pages.reduce((s,p)=>s+p.reduce((a,b)=>a+b[1].length,0),0); Store.put('manuals',m); ocrUI(m); }
+   if(m.ocr.done%4===0||m.ocr.done===todo.length){ await IDB.set(m.id,content); if(!m.lang&&(m.ocr.done>=3||m.ocr.done===todo.length)){ m.lang=detectLang(content.pages.map(p=>p.map(b=>b[1]).join(' ')).join(' ')); } m.chars=content.pages.reduce((s,p)=>s+p.reduce((a,b)=>a+b[1].length,0),0); Store.put('manuals',m); ocrUI(m); }
    if(!Store.get('manuals',m.id)) return; }
   toast(`${m.title}: reconocimiento de texto terminado.`);
  }
@@ -117,7 +120,9 @@ const ocrLabel=m=>!m.ocr?'':m.ocrFail?'<span class="tag ix">OCR pendiente</span>
 const TR={inst:{},
  supported:()=>'Translator' in self,
  async get(src,tgt,activate){ const k=src+'>'+tgt; if(this.inst[k]) return this.inst[k]; if(!this.supported()) throw new Error('nosupport');
-  const a=await Translator.availability({sourceLanguage:src,targetLanguage:tgt}); if(a==='unavailable') throw new Error('nosupport'); if(a!=='available'&&!activate) throw new Error('activate');
+  if(this.dead&&this.dead[k]) throw new Error('nosupport');
+  const a=await Promise.race([Translator.availability({sourceLanguage:src,targetLanguage:tgt}),new Promise(r=>setTimeout(()=>r('timeout'),4000))]);
+  if(a==='timeout'){ (this.dead=this.dead||{})[k]=1; throw new Error('nosupport'); } if(a==='unavailable') throw new Error('nosupport'); if(a!=='available'&&!activate) throw new Error('activate');
   this.inst[k]=await Translator.create({sourceLanguage:src,targetLanguage:tgt,monitor(mo){ mo.addEventListener('downloadprogress',e=>{ const t=$('#trstat'); if(t) t.textContent=`Descargando traductor… ${Math.round(e.loaded*100)}%`; }); }});
   return this.inst[k]; },
  async page(id,p,blocks,activate){ const key=id+':'+p; const c=await IDB.get(key,'trans'); if(c) return c;

@@ -431,3 +431,18 @@ b.roll:hover,span.roll:hover{color:var(--acc);text-shadow:0 0 12px var(--glow)}
 @media screen and (max-width:960px){ .cs-page{zoom:.8} }
 @media screen and (max-width:740px){ .cs-page{zoom:.6} }
 @media screen and (max-width:540px){ .cs-page{zoom:.4} .cs-wrap{align-items:flex-start} }
+/* ===== Biblioteca: ficha del documento ===== */
+.bid{display:flex;flex-direction:column;gap:4px;margin:3px 0 2px}
+.boff{font-size:.78rem;color:var(--acc2);font-weight:600}
+.bmeta{display:flex;flex-wrap:wrap;gap:4px;font-size:.7rem}
+.bmeta span{border:1px solid var(--line2);border-radius:6px;padding:1px 6px;color:var(--ink2);background:rgba(0,0,0,.2)}
+.bmeta .ed{color:var(--ink);font-weight:700}
+.bmeta .org.oficial{color:#bfe8cb;border-color:color-mix(in srgb,var(--ok) 50%,transparent)}
+.bmeta .org.homebrew{color:#f3c9b7;border-color:color-mix(in srgb,var(--bad) 45%,transparent)}
+.bmeta .org.terceros{color:#c7d4f5;border-color:#5a6fa8}
+.bcont{display:flex;flex-wrap:wrap;gap:3px}
+.bcont i{font-style:normal;font-size:.66rem;color:var(--ink3);background:rgba(255,255,255,.05);border-radius:5px;padding:1px 5px}
+.bid.big .bmeta{font-size:.8rem}.bid.big .bcont i{font-size:.74rem}.bid.big .boff{font-size:.9rem}
+.stag{font-size:.66rem;border-radius:6px;padding:1px 6px;border:1px solid var(--line2)}
+.stag.ok{color:#bfe8cb}.stag.cl{color:#c7d4f5}.stag.up{color:var(--acc2)}.stag.lo{color:var(--ink3)}
+.rbar{flex-wrap:wrap}
