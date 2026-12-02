@@ -191,7 +191,7 @@ function entryHTMLFor(k,x){
   const lv=x.level===0?'Truco':`Nivel ${x.level}`;
   return `<div class="sb"><h2>${esc(x.name)}</h2><div class="ty">${lv} · ${esc((x.school||'').toLowerCase())}${x.ritual?' (ritual)':''} · <span class="muted">${esc(x.en)}</span></div>
   ${x.full?`<div class="facts"><div><small>Tiempo</small>${esc(x.time)}</div><div><small>Alcance</small>${esc(x.range)}</div><div><small>Componentes</small>${esc(x.comp)}</div><div><small>Duración</small>${x.conc?'Concentración, ':''}${esc(x.dur)}</div></div><p style="font-size:1.04rem">${rollify(x.desc)}</p>
-  <h4>Clases</h4><div class="row" style="gap:6px">${x.classes.map(c=>`<span class="chip" data-spcls="${esc(c)}">${esc(c)}</span>`).join('')}</div>`:''}
+  <h4>Clases</h4><div class="row" style="gap:6px">${x.classes.map(c=>`<span class="chip" data-spcls="${esc(c)}">${esc(c)}</span>`).join('')}</div>`:x.desc?`<div class="facts"><div><small>Tiempo</small>${esc(x.time||'—')}</div><div><small>Alcance</small>${esc(x.range||'—')}</div><div><small>Duración</small>${x.conc?'Concentración':'—'}</div></div><p style="font-size:1.04rem">${rollify(x.desc)}</p><p class="muted" style="font-size:.86rem">Resumen breve; el texto completo está en el manual.</p>${(x.classes||[]).length?`<h4>Clases</h4><div class="row" style="gap:6px">${x.classes.map(c=>`<span class="chip" data-spcls="${esc(c)}">${esc(c)}</span>`).join('')}</div>`:''}`:''}
   <div class="row" style="margin-top:14px;gap:8px">${srcTag(x)}<small class="muted">${esc(bookName(x.source))}</small></div></div>
   ${x.full?'':`<div style="margin-top:12px">${ixNote(x)}</div>`}<div class="acts" style="margin-top:14px">${manualBtn(x.name)}${x.full?'':beyondBtn(x.en)}</div>`;
  }

@@ -103,6 +103,12 @@ const FIGHT_STYLES={
  'Guerrero druídico':'Aprendés dos trucos de druida; usan Sabiduría.'};
 const STYLE_LIST={Guerrero:Object.keys(FIGHT_STYLES).slice(0,10),Paladín:[...Object.keys(FIGHT_STYLES).slice(0,10),'Guerrero bendecido'],Explorador:[...Object.keys(FIGHT_STYLES).slice(0,10),'Guerrero druídico']};
 
+/* ---- Artífice (Tasha) para la ficha ---- */
+const ARTIFICER={id:'artifice',name:'Artífice',en:'Artificer',hd:8,primary:'Inteligencia',saves:'Constitución, Inteligencia',armor:'Ligera, intermedia, escudos',weapons:'Sencillas',caster:'half',ability:'Inteligencia',
+ subs:['Alquimista','Armero','Artillero','Herrero de batalla'],
+ feats:[[1,'Retoques mágicos','Con herramientas de ladrón o de artesano, das a un objeto diminuto una propiedad mágica menor (luz, mensaje grabado, olor, imagen).'],[1,'Lanzamiento de conjuros','Medio lanzador con Inteligencia; foco: herramientas o un objeto infundido.'],[2,'Infundir objetos','Conocés infusiones y las aplicás a objetos tras un descanso largo.'],[3,'Especialidad de artífice','Elige subclase.'],[3,'La herramienta adecuada','Creás herramientas de artesano en una hora.'],[4,'Mejora de característica','También a niveles 8, 12, 16 y 19.'],[6,'Pericia con herramientas','Doble competencia con herramientas.'],[7,'Destello de genio','Reacción: sumás tu mod. de Inteligencia a una prueba o salvación (usos = mod. de Int).'],[10,'Adepto de objetos mágicos','Sintonizás hasta 4 objetos y fabricás objetos comunes e infrecuentes más rápido.'],[11,'Objeto que guarda conjuros','Guardás un conjuro de nivel 1 o 2 en un objeto para que otros lo usen.'],[14,'Sabio de objetos mágicos','Sintonizás hasta 5 objetos e ignorás requisitos de clase, especie y nivel.'],[18,'Maestro de objetos mágicos','Sintonizás hasta 6 objetos.'],[20,'Alma de artificio','+1 a salvaciones por objeto sintonizado; podés terminar una infusión para quedar a 1 PG.']]};
+const SHEET_CLASSES=[...CLASSES,ARTIFICER];
+const classByName=n=>SHEET_CLASSES.find(k=>k.name===n);
 /* ---- Reglas por clase ---- */
 const FULL_SLOTS=[[2],[3],[4,2],[4,3],[4,3,2],[4,3,3],[4,3,3,1],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,2],[4,3,3,3,2,1],[4,3,3,3,2,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1,1],[4,3,3,3,3,1,1,1,1],[4,3,3,3,3,2,1,1,1],[4,3,3,3,3,2,2,1,1]];
 const HALF_SLOTS=[[2],[2],[3],[3],[4,2],[4,2],[4,3],[4,3],[4,3,2],[4,3,2],[4,3,3],[4,3,3],[4,3,3,1],[4,3,3,1],[4,3,3,2],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,1],[4,3,3,3,2],[4,3,3,3,2]];
@@ -137,10 +143,12 @@ const CLASS_RULES={
  'Brujo':{sk:[2,['arca','enga','hist','inti','inve','natu','reli']],wpn:'simple',arm:'l',cast:'pact',cantrips:tiers(2,3,4),prep:[2,3,4,5,6,7,8,9,10,10,11,11,12,12,13,13,14,14,15,15],order:['cha','con','dex','wis','int','str'],
   choice:{lvl:1,name:'Invocaciones sobrenaturales',free:1,count:l=>l>=18?10:l>=15?9:l>=12?8:l>=9?7:l>=7?6:l>=5?5:l>=2?3:1},
   equip:{armor:'cuero',w:['hoz','daga'],items:[['Dagas',2],['Foco arcano (orbe)',1],['Libro de saber oculto',1],['Paquete de erudito',1]],gp:15}},
+ 'Artífice':{sk:[2,['arca','hist','inve','medi','natu','perc','mano']],wpn:'simple',arm:'lms',cast:'half',cantrips:l=>l>=14?4:l>=10?3:2,prep:(l,R)=>Math.max(1,R.ab.int.mod+Math.floor(l/2)),order:['int','con','dex','wis','cha','str'],
+  equip:{armor:'tachonado',w:['ballestaligera','daga'],items:[['Virotes',20],['Herramientas de ladrón',1],['Paquete de explorador de mazmorras',1]],gp:0}},
  'Mago':{sk:[2,['arca','hist','insi','inve','medi','natu','reli']],wpn:'simple',arm:'',cast:'full',cantrips:tiers(3,4,5),prep:[4,5,6,7,9,10,11,12,14,15,16,16,17,18,19,21,22,23,24,25],order:['int','con','dex','wis','cha','str'],
   equip:{w:['daga'],items:[['Dagas',2],['Foco arcano (bastón)',1],['Túnica',1],['Libro de conjuros',1],['Paquete de erudito',1]],gp:5}}
 };
-const SPELL_LETTER={Bardo:'Bardo',Clérigo:'Clérigo',Druida:'Druida',Paladín:'Paladín',Explorador:'Explorador',Hechicero:'Hechicero',Brujo:'Brujo',Mago:'Mago'};
+const SPELL_LETTER={Artífice:'Artífice',Bardo:'Bardo',Clérigo:'Clérigo',Druida:'Druida',Paladín:'Paladín',Explorador:'Explorador',Hechicero:'Hechicero',Brujo:'Brujo',Mago:'Mago'};
 
 /* ---- Especies: 2024 y expansiones (resúmenes propios) ----
    id: nombre, tipo, tamaño, velocidades {w,s,f,c} en metros, rasgos, opciones */
@@ -195,12 +203,12 @@ function speciesNames(){ const set=new Set([...SPECIES.map(s=>s.name),...Object.
 
 /* ---- Sugerencias al crear ---- */
 function suggestAbilities(cls){ const order=(CLASS_RULES[cls]||{}).order||['str','dex','con','int','wis','cha']; const arr=[15,14,13,12,10,8], o={}; order.forEach((k,i)=>o[k]=arr[i]); return o; }
-function suggestBgAsi(cls,bg){ const b=BACKGROUNDS[bg]; if(!b) return {}; const order=(CLASS_RULES[cls]||{}).order||AB_KEYS; const pick=b.ab.slice().sort((x,y)=>order.indexOf(x)-order.indexOf(y)); return {[pick[0]]:2,[pick[1]]:1}; }
+function suggestBgAsi(cls,bg,c){ const b=bg==='Personalizado'?{ab:(c&&c.cbAb)||[]}:BACKGROUNDS[bg]; if(b&&b.ab.length<2) return {}; if(!b) return {}; const order=(CLASS_RULES[cls]||{}).order||AB_KEYS; const pick=b.ab.slice().sort((x,y)=>order.indexOf(x)-order.indexOf(y)); return {[pick[0]]:2,[pick[1]]:1}; }
 
 /* ===== Cálculo completo de la ficha ===== */
 function charRules(c){
- const L=clamp(Number(c.level)||1,1,20), pb=profBonus(L), cl=CLASSES.find(k=>k.name===c.cls), cr=CLASS_RULES[c.cls]||{};
- const sp=speciesRule(c.species), bg=BACKGROUNDS[c.bg];
+ const L=clamp(Number(c.level)||1,1,20), pb=profBonus(L), cl=classByName(c.cls), cr=CLASS_RULES[c.cls]||{};
+ const sp=speciesRule(c.species), bg=c.bg==='Personalizado'?{name:'Personalizado',custom:1,ab:(c.cbAb||[]).slice(0,3),feat:c.feat||'',sk:(c.cbSk||[]).slice(0,2),tool:c.cbTool||'A elección'}:BACKGROUNDS[c.bg];
  const R={L,pb,cl,cr,sp,bg,notes:[]};
  /* características */
  const base=c.base||{}, bgA=c.bgAsi||{}, imp=c.asi||{};
@@ -213,7 +221,7 @@ function charRules(c){
  R.choice=cr.choice&&L>=cr.choice.lvl?cr.choice:null; const opt=R.choice&&!R.choice.free?c.clsOpt:null;
  R.styleOn=cr.style&&L>=cr.style; R.style=R.styleOn?c.style:'';
  /* dotes */
- R.feats=[]; if(c.feat&&(!bg||c.feat!==bg.feat)) R.feats.push({name:c.feat,from:bg?'Dote de origen elegida (en lugar de '+bg.feat+')':'Dote de origen'}); else if(bg) R.feats.push({name:bg.feat,from:'Trasfondo ('+bg.name+')'}); if(sp&&sp.feat2&&c.feat2) R.feats.push({name:c.feat2,from:'Versátil (Humano)'});
+ R.feats=[]; if(bg&&bg.custom){ if(c.feat) R.feats.push({name:c.feat,from:'Trasfondo personalizado'}); } else if(c.feat&&(!bg||c.feat!==bg.feat)) R.feats.push({name:c.feat,from:bg?'Dote de origen elegida (en lugar de '+bg.feat+')':'Dote de origen'}); else if(bg) R.feats.push({name:bg.feat,from:'Trasfondo ('+bg.name+')'}); if(sp&&sp.feat2&&c.feat2) R.feats.push({name:c.feat2,from:'Versátil (Humano)'});
  const hasFeat=n=>R.feats.some(f=>f.name.startsWith(n));
  /* entrenamiento */
  let wpn=cr.wpn||'simple', arm=cr.arm||''; if(opt==='Protector'){ wpn=wpn==='simple'?'simple+m':wpn; arm+='h'; } if(opt==='Guardián'){ wpn=wpn==='simple'?'simple+m':wpn; arm+='m'; }
@@ -268,7 +276,7 @@ function charRules(c){
  const spd=Object.assign({w:9},sp?sp.spd:{}); if(c.lineage==='Elfo de los bosques') spd.w=10.5;
  if(ar&&ar.str&&R.ab.str.total<ar.str) spd.w-=3;
  if(cr.monk&&L>=2&&!ar){ const b=L>=18?9:L>=14?7.5:L>=10?6:L>=6?4.5:3; spd.w+=b; R.notes.push(`Movimiento sin armadura (Monje): +${mtr(b)} incluido.`); }
- R.spd={w:c.spdW||spd.w,s:c.spdS||spd.s||0,f:c.spdF||spd.f||0,c:c.spdC||spd.c||0};
+ R.spdAuto={w:spd.w,s:spd.s||0,f:spd.f||0,c:spd.c||0}; R.spd={w:c.spdW||spd.w,s:c.spdS||spd.s||0,f:c.spdF||spd.f||0,c:c.spdC||spd.c||0};
  R.size=c.size||(sp?sp.size:''); R.type=c.ctype||(sp?sp.type:'');
  R.dv=c.lineage==='Drow'?36:(sp&&sp.dv)||0;
  /* iniciativa */
@@ -283,7 +291,7 @@ function charRules(c){
  if(cr.cast==='full') R.slots=byLvl(FULL_SLOTS,L); else if(cr.cast==='half') R.slots=byLvl(HALF_SLOTS,L); else if(cr.cast==='pact'){ const [n,lv]=byLvl(PACT,L); R.pact={n,lv}; }
  R.maxSpellLvl=R.pact?R.pact.lv:R.slots.length;
  R.cantripMax=(cr.cantrips?cr.cantrips(L):0)+((opt==='Mago'||opt==='Taumaturgo')?1:0)+(R.style==='Guerrero bendecido'||R.style==='Guerrero druídico'?2:0)+(hasFeat('Iniciado en la magia')?2:0);
- R.prepMax=(cr.prep?byLvl(cr.prep,L):0)+(hasFeat('Iniciado en la magia')?1:0);
+ R.prepMax=(typeof cr.prep==='function'?cr.prep(L,R):cr.prep?byLvl(cr.prep,L):0)+(hasFeat('Iniciado en la magia')?1:0);
  R.spellList=SPELL_LETTER[c.cls]||null;
  /* ataques extra de clase */
  R.martial=cr.monk?(L>=17?'1d12':L>=11?'1d10':L>=5?'1d8':'1d6'):null;

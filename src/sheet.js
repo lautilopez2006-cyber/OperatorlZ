@@ -27,8 +27,8 @@ quickChar=function(opts={}){
  const spOpts=`<option value="">Elegí una especie</option><optgroup label="Manual del jugador 2024">${sn.main.map(n=>`<option>${esc(n)}</option>`).join('')}</optgroup><optgroup label="Expansiones">${sn.exp.map(n=>`<option>${esc(n)}</option>`).join('')}</optgroup>${sn.other.length?`<optgroup label="Tus manuales y homebrew">${sn.other.map(n=>`<option>${esc(n)}</option>`).join('')}</optgroup>`:''}`;
  const md=modal({title:opts.player?'Nuevo personaje':'Nuevo personaje del grupo',body:`
   <div class="grid2">${fld('Nombre','name','')}${fld('Apodo','nick','')}</div>
-  <div class="grid2"><label class="f"><span>Especie</span><select class="sel" name="species">${spOpts}</select></label>${sel('Clase','cls','',[['','Elegí una clase'],...CLASSES.map(c=>c.name)])}</div>
-  <div class="grid2">${sel('Trasfondo','bg','',[['','Elegí un trasfondo'],...Object.keys(BACKGROUNDS)])}${fld('Nivel','level',1,'number','min="1" max="20"')}</div>
+  <div class="grid2"><label class="f"><span>Especie</span><select class="sel" name="species">${spOpts}</select></label>${sel('Clase','cls','',[['','Elegí una clase'],...SHEET_CLASSES.map(c=>c.name)])}</div>
+  <div class="grid2">${sel('Trasfondo','bg','',[['','Elegí un trasfondo'],...Object.keys(BACKGROUNDS),['Personalizado','Personalizado (lo armás vos)']])}${fld('Nivel','level',1,'number','min="1" max="20"')}</div>
   ${opts.player?'':fld('Jugador (opcional)','player','')}
   ${camps.length?sel('Campaña','camp',opts.camp??(opts.player?camps[0].id:Camp.active),[['','Sin campaña'],...camps.map(c=>[c.id,c.name])]):''}
   <p class="muted" style="margin:0;font-size:.86rem">Con esto la ficha calcula sola velocidad, tamaño, características sugeridas, salvaciones, PG, CA, competencias, equipo inicial y espacios de conjuro. Después elegís habilidades, trucos y conjuros.</p>`,
@@ -36,7 +36,7 @@ quickChar=function(opts={}){
  $('[data-c]',md.el).onclick=md.close;
  const ok=()=>{ const f=vals(md.el); if(!f.name.trim()){ $('[name=name]',md.el).focus(); toast('Poné un nombre.','bad'); return; }
   const c=newChar({name:f.name.trim(),nick:f.nick.trim(),species:f.species,cls:f.cls,bg:f.bg,level:clamp(Number(f.level)||1,1,20),player:f.player||''});
-  if(c.cls) c.base=suggestAbilities(c.cls); if(c.bg){ c.bgAsi=suggestBgAsi(c.cls,c.bg); c.feat=BACKGROUNDS[c.bg].feat; }
+  if(c.cls) c.base=suggestAbilities(c.cls); if(c.bg&&BACKGROUNDS[c.bg]){ c.bgAsi=suggestBgAsi(c.cls,c.bg); c.feat=BACKGROUNDS[c.bg].feat; }
   const sp=speciesRule(c.species); if(sp&&sp.size&&!sp.size.includes(' o ')) c.size=sp.size;
   starterKit(c);
   if(opts.player) c.party=false; if(f.camp!==undefined) c.camp=f.camp||null;
@@ -76,14 +76,14 @@ vFicha=function(v){
  const roll=(expr,label,txt)=>`<b class="roll" data-roll="${esc(expr)}" data-label="${esc(label)}">${txt}</b>`;
  const need=t=>`<span class="need">${t}</span>`;
  /* subclases */
- const subOpts=cl?[...new Set([cl.sub&&cl.sub.name,...String(SUBCLASS_CAT[cl.id]||'').split(';').filter(Boolean).map(s=>s.split('|')[0])].filter(Boolean))]:[];
+ const subOpts=cl?[...new Set([cl.sub&&cl.sub.name,...(cl.subs||[]),...String(SUBCLASS_CAT[cl.id]||'').split(';').filter(Boolean).map(s=>s.split('|')[0])].filter(Boolean))]:[];
  const sn=speciesNames();
  const traits=speciesTraits(ch.species);
  /* habilidades elegibles */
  const clsSkN=cr.sk?cr.sk[0]:0, clsSkL=cr.sk?cr.sk[1]:[], clsSel=(ch.clsSk||[]).filter(k=>clsSkL.includes(k));
  const spSkN=sp&&sp.skOpt?sp.skOpt[0]:0, spSel=ch.spSk||[];
  const featSk=R.feats.some(f=>f.name.startsWith('Habilidoso')), featSel=ch.featSk||[];
- const skPick=(attr,list,selArr,max,label)=>`<div class="pick"><div class="pick-h"><b>${label}</b> <span class="${selArr.length<max?'need':'muted'}">${selArr.length}/${max}</span></div><div class="row" style="gap:6px">${list.map(k=>{ const on=selArr.includes(k); const other=!on&&R.sk[k]; return `<button class="chip ${on?'on':''}" data-pick="${attr}" data-k="${k}" ${!on&&selArr.length>=max?'data-full="1"':''} title="${other?'Ya la tenés por otra fuente':''}">${SK_NAME[k]}${other?' ✓':''}</button>`; }).join('')}</div></div>`;
+ const skPick=(attr,list,selArr,max,label)=>`<div class="pick"><div class="pick-h"><b>${label}</b> <span class="${selArr.length<max?'need':'muted'}">${selArr.length}/${max}</span></div><div class="row" style="gap:6px">${list.map(k=>{ const on=selArr.includes(k); const other=!on&&R.sk[k]; const otherSrc=other?R.sk[k].filter(x=>!x.startsWith(attr==='clsSk'?'Clase':attr==='featSk'?'Dote':'§')).join(', '):''; return `<button class="chip ${on?'on':''} ${other&&attr!=='exp'?'have':''}" data-pick="${attr}" data-k="${k}" ${!on&&selArr.length>=max?'data-full="1"':''} ${other&&attr!=='exp'?`data-have="${esc(otherSrc)}"`:''} title="${other?'Ya la tenés por '+esc(otherSrc):''}">${SK_NAME[k]}${other&&attr!=='exp'?` <small>(ya por ${esc(otherSrc.replace(/ \(.*\)/,''))})</small>`:''}</button>`; }).join('')}</div></div>`;
  /* características */
  const bgAb=bg?bg.ab:[]; const asiSum=Object.values(ch.bgAsi||{}).reduce((a,b)=>a+(Number(b)||0),0);
  const bgOk=!bg||(asiSum===3&&Object.entries(ch.bgAsi||{}).every(([k,v])=>!v||bgAb.includes(k)));
@@ -114,7 +114,7 @@ vFicha=function(v){
  <fieldset class="sh-body" ${ed?'':'disabled'}>
  <section class="panel" id="s-id"><div class="phead"><h3 class="h3">Personaje</h3><span class="pbadge">Bono de competencia <b>+${R.pb}</b></span></div>
   <div class="idgrid">
-   <label class="f"><span>Clase</span><select class="sel" data-f="cls">${opt('','—',ch.cls)}${CLASSES.map(k=>opt(k.name,k.name,ch.cls)).join('')}</select></label>
+   <label class="f"><span>Clase</span><select class="sel" data-f="cls">${opt('','—',ch.cls)}${SHEET_CLASSES.map(k=>opt(k.name,k.name,ch.cls)).join('')}</select></label>
    <label class="f"><span>Nivel</span><input class="inp" type="number" min="1" max="20" data-n="level" value="${R.L}"></label>
    ${R.choice?(R.choice.free?`<label class="f wide"><span>${esc(R.choice.name)} (${R.choice.count(R.L)})</span><input class="inp" data-t="clsOpt" value="${esc(ch.clsOpt||'')}" placeholder="Escribí tus invocaciones"></label>`
     :`<label class="f"><span>${esc(R.choice.name)}</span><select class="sel ${ch.clsOpt?'':'needsel'}" data-f="clsOpt">${opt('','Elegí…',ch.clsOpt)}${Object.keys(R.choice.opts).map(o=>opt(o,o,ch.clsOpt)).join('')}</select>${ch.clsOpt?`<small class="muted">${esc(R.choice.opts[ch.clsOpt]||'')}</small>`:''}</label>`):''}
@@ -124,14 +124,18 @@ vFicha=function(v){
   <div class="idgrid">
    <label class="f"><span>Especie</span><select class="sel" data-f="species">${opt('','—',ch.species)}<optgroup label="Manual del jugador 2024">${sn.main.map(n=>opt(n,n,ch.species)).join('')}</optgroup><optgroup label="Expansiones">${sn.exp.map(n=>opt(n,n,ch.species)).join('')}</optgroup>${sn.other.length?`<optgroup label="Tus manuales y homebrew">${sn.other.map(n=>opt(n,n,ch.species)).join('')}</optgroup>`:''}${ch.species&&![...sn.main,...sn.exp,...sn.other].includes(ch.species)?opt(ch.species,ch.species,ch.species):''}</select></label>
    ${sp&&sp.lin?`<label class="f"><span>${esc(sp.lin.name)}</span><select class="sel ${ch.lineage?'':'needsel'}" data-f="lineage">${opt('','Elegí…',ch.lineage)}${Object.keys(sp.lin.opts).map(o=>opt(o,o,ch.lineage)).join('')}</select></label>`:''}
-   <label class="f"><span>Tipo de criatura</span><input class="inp" data-t="ctype" value="${esc(ch.ctype||'')}" placeholder="${esc(R.type||'—')}"></label>
-   <label class="f"><span>Tamaño</span>${sp&&sp.size&&sp.size.includes(' o ')?`<select class="sel ${ch.size?'':'needsel'}" data-f="size">${opt('','Elegí…',ch.size)}${sp.size.split(' o ').map(o=>opt(o,o,ch.size)).join('')}</select>`:`<input class="inp" data-t="size" value="${esc(ch.size||'')}" placeholder="${esc(R.size||'—')}">`}</label>
+   <label class="f"><span>Tipo de criatura${ch.ctype?'':' <small class="muted">· automático</small>'}</span><input class="inp" data-auto="ctype" data-def="${esc(sp?sp.type:'')}" value="${esc(R.type||'')}" placeholder="Escribilo"></label>
+   <label class="f"><span>Tamaño</span>${sp&&sp.size&&sp.size.includes(' o ')?`<select class="sel ${ch.size?'':'needsel'}" data-f="size">${opt('','Elegí…',ch.size)}${sp.size.split(' o ').map(o=>opt(o,o,ch.size)).join('')}</select>`:`<input class="inp" data-auto="size" data-def="${esc(sp?sp.size:'')}" value="${esc(R.size||'')}" placeholder="Escribilo">`}</label>
   </div>
-  <div class="spd"><span class="lbl">Velocidad</span>${[['w','Caminando','spdW'],['s','Nadando','spdS'],['f','Volando','spdF'],['c','Trepando','spdC']].map(([k,t,f])=>`<label class="spdb ${R.spd[k]?'':'off'}"><small>${t}</small><span><input class="inp mono" data-n="${f}" type="number" step="1.5" min="0" value="${ch[f]||''}" placeholder="${R.spd[k]?String(R.spd[k]).replace('.',','):'—'}"> m</span></label>`).join('')}${R.dv?`<span class="spdb"><small>Visión en la oscuridad</small><span class="mono">${R.dv} m</span></span>`:''}</div>
+  <div class="spd"><span class="lbl">Velocidad</span>${[['w','Caminando','spdW'],['s','Nadando','spdS'],['f','Volando','spdF'],['c','Trepando','spdC']].map(([k,t,f])=>`<label class="spdb ${R.spd[k]?'':'off'} ${ch[f]?'man':''}" title="${ch[f]?'Valor a mano; borralo para volver al automático':'Calculado según tu especie'}"><small>${t}${ch[f]?' · a mano':''}</small><span><input class="inp mono" data-spd="${f}" data-def="${R.spdAuto[k]||0}" type="number" step="1.5" min="0" value="${R.spd[k]||''}" placeholder="—"> m</span></label>`).join('')}${R.dv?`<span class="spdb"><small>Visión en la oscuridad</small><span class="mono">${R.dv} m</span></span>`:''}</div>
   ${traits.length||(sp&&sp.lin&&ch.lineage)?`<div class="traits"><div class="eyebrow">Características de especie${ch.species?' · '+esc(ch.species):''}</div>${sp&&sp.lin&&ch.lineage?`<div class="tr"><b>${esc(sp.lin.name)}: ${esc(ch.lineage)}</b><div>${esc(sp.lin.fmt?sp.lin.fmt(ch.lineage,sp.lin.opts[ch.lineage]):sp.lin.opts[ch.lineage])}</div></div>`:''}${traits.filter(t=>!sp||!sp.lin||t[0]!==sp.lin.name&&!/^Linaje|^Legado|^Ascendencia (dracónica|gigante)/.test(t[0])).map(t=>`<div class="tr"><b>${esc(t[0])}</b><div>${esc(t[1])}</div></div>`).join('')}</div>`:ch.species?`<p class="muted" style="font-size:.88rem">No tengo los rasgos de esta especie cargados. Escribilos en “Notas de rasgos”, más abajo.</p>`:''}
   <div class="idgrid" style="margin-top:12px">
-   <label class="f"><span>Trasfondo</span><select class="sel ${ch.bg?'':'needsel'}" data-f="bg">${opt('','Elegí…',ch.bg)}${Object.keys(BACKGROUNDS).map(o=>opt(o,o,ch.bg)).join('')}</select>${bg?`<small class="muted">Características: ${bg.ab.map(k=>AB_SHORT[k]).join(', ')} · Habilidades: ${bg.sk.map(k=>SK_NAME[k]).join(', ')} · Herramienta: ${esc(bg.tool)}</small>`:''}</label>
-   <label class="f"><span>Dote de origen</span><select class="sel" data-f="feat">${opt('',bg?bg.feat+' (del trasfondo)':'—',ch.feat===(bg&&bg.feat)?'':ch.feat)}${ORIGIN_FEATS.filter(f=>!bg||f!==bg.feat).map(o=>opt(o,o,ch.feat)).join('')}</select><small class="muted">${esc(featDesc(ch.feat||(bg&&bg.feat)))}</small></label>
+   <label class="f"><span>Trasfondo</span><select class="sel ${ch.bg?'':'needsel'}" data-f="bg">${opt('','Elegí…',ch.bg)}${Object.keys(BACKGROUNDS).map(o=>opt(o,o,ch.bg)).join('')}${opt('Personalizado','Personalizado (lo armás vos)',ch.bg)}</select>${bg&&!bg.custom?`<small class="muted">Características: ${bg.ab.map(k=>AB_SHORT[k]).join(', ')} · Habilidades: ${bg.sk.map(k=>SK_NAME[k]).join(', ')} · Herramienta: ${esc(bg.tool)}</small>`:''}</label>
+   ${bg&&bg.custom?`<div class="f wide cbg"><span>Trasfondo personalizado</span>
+     <div class="pick"><div class="pick-h"><b>Tres características</b> <span class="${(ch.cbAb||[]).length<3?'need':'muted'}">${(ch.cbAb||[]).length}/3</span></div><div class="row" style="gap:6px">${AB_KEYS.map(k=>`<button class="chip ${(ch.cbAb||[]).includes(k)?'on':''}" data-cb="cbAb" data-k="${k}" data-max="3">${AB_NAME[k]}</button>`).join('')}</div></div>
+     <div class="pick"><div class="pick-h"><b>Dos habilidades</b> <span class="${(ch.cbSk||[]).length<2?'need':'muted'}">${(ch.cbSk||[]).length}/2</span></div><div class="row" style="gap:6px">${ALL_SK.map(k=>`<button class="chip ${(ch.cbSk||[]).includes(k)?'on':''}" data-cb="cbSk" data-k="${k}" data-max="2">${SK_NAME[k]}</button>`).join('')}</div></div>
+     <input class="inp" data-t="cbTool" value="${esc(ch.cbTool||'')}" placeholder="Herramienta (por ejemplo, Herramientas de carpintero)"></div>`:''}
+   <label class="f"><span>Dote de origen</span><select class="sel ${bg&&bg.custom&&!ch.feat?'needsel':''}" data-f="feat">${opt('',bg&&!bg.custom?bg.feat+' (del trasfondo)':'Elegí…',ch.feat===(bg&&bg.feat)?'':ch.feat)}${ORIGIN_FEATS.filter(f=>!bg||bg.custom||f!==bg.feat).map(o=>opt(o,o,ch.feat)).join('')}</select><small class="muted">${esc(featDesc(ch.feat||(bg&&bg.feat)))}</small></label>
    ${sp&&sp.feat2?`<label class="f"><span>Dote extra (Humano: Versátil)</span><select class="sel ${ch.feat2?'':'needsel'}" data-f="feat2">${opt('','Elegí…',ch.feat2)}${ORIGIN_FEATS.map(o=>opt(o,o,ch.feat2)).join('')}</select></label>`:''}
   </div>
  </section>
@@ -169,7 +173,10 @@ vFicha=function(v){
 
  <section class="panel" id="s-wp"><div class="phead"><h3 class="h3">Armas</h3>${ed?`<div class="row" style="gap:6px;flex-wrap:nowrap"><select class="sel" id="wAdd" style="width:auto"><option value="">Agregar arma…</option>${['s','m'].map(cat=>`<optgroup label="${cat==='s'?'Sencillas':'Marciales'}">${Object.values(WEAPONS).filter(w=>w.cat===cat).map(w=>`<option value="${w.id}">${esc(w.name)} (${w.dmg} ${w.type})</option>`).join('')}</optgroup>`).join('')}</select></div>`:''}</div>
   <p class="muted" style="margin:-4px 0 10px;font-size:.86rem">Entrenamiento: ${esc(R.wpnText||'—')}.</p>
-  <div class="wlist">${wl.map(({e,x})=>`<div class="wcard"><div class="wc-h"><input class="inp wname" data-wn="${e.id}" value="${esc(e.n||'')}" placeholder="${esc(x.w.name)}"><small class="muted">${esc(x.w.name)} · ${x.w.cat==='s'?'sencilla':'marcial'} · ${esc(x.props||'sin propiedades')}</small><span style="flex:1"></span><label class="mini">Mágica <input class="inp mono" type="number" min="0" max="3" data-wmb="${e.id}" value="${e.mb||''}" placeholder="+0"></label>${ed?`<button class="btn ghost icon sm" data-wdel="${e.id}" aria-label="Quitar arma">${I.x}</button>`:''}</div>
+  <div class="wlist">${wl.map(({e,x})=>`<div class="wcard"><div class="wc-h"><label class="wn-l"><small>Nombre en tu campaña</small><span class="wn-in">${I.edit}<input class="inp wname" data-wn="${e.id}" value="${esc(e.n||x.w.name)}" placeholder="${esc(x.w.name)}"></span></label>
+   <label class="wn-l"><small>Estadísticas de</small><select class="sel" data-wbase="${e.id}">${['s','m'].map(cat=>`<optgroup label="${cat==='s'?'Sencillas':'Marciales'}">${Object.values(WEAPONS).filter(w=>w.cat===cat).map(w=>opt(w.id,w.name,e.w)).join('')}</optgroup>`).join('')}</select></label>
+   <label class="wn-l"><small>Bono mágico</small><input class="inp mono" type="number" min="0" max="3" data-wmb="${e.id}" value="${e.mb||''}" placeholder="+0" style="width:70px"></label><span style="flex:1"></span>${ed?`<button class="btn ghost icon sm" data-wdel="${e.id}" aria-label="Quitar arma">${I.x}</button>`:''}</div>
+   <div class="wprops muted">${x.w.cat==='s'?'Arma sencilla':'Arma marcial'} · ${esc(x.props||'sin propiedades')} · ${x.w.dmg} ${esc(x.w.type)}</div>
    <ul class="wl">${x.lines.map(l=>lineHTML(l,e.n||x.w.name)).join('')}</ul>${x.notes.length?`<div class="wnotes">${x.notes.map(n=>`<div>${esc(n)}</div>`).join('')}</div>`:''}</div>`).join('')}
    <div class="wcard un"><div class="wc-h"><b>Golpe sin armas</b><small class="muted">${R.martial?'Artes marciales':'puñetazo, patada o cabezazo'}</small></div><ul class="wl">${lineHTML({title:`Golpe (basado en ${AB_SHORT[unarmedAb]})`,atk:R.ab[unarmedAb].mod+R.pb,parts:[`${AB_SHORT[unarmedAb]} ${sgn(R.ab[unarmedAb].mod)}`,`competencia +${R.pb}`],dmg:[{die:unarmedDie,m:R.ab[unarmedAb].mod,label:''}],type:'contundente'},'Golpe sin armas')}</ul></div>
    ${(ch.attacks||[]).filter(a=>a.n).length?`<div class="wcard"><div class="wc-h"><b>Otros ataques</b></div><ul class="wl">${ch.attacks.filter(a=>a.n).map(a=>`<li><span class="wl-t">${esc(a.n)}:</span> ${roll('1d20'+(/^[+-]/.test(a.b||'')?a.b:'+'+(Number(a.b)||0)),a.n,esc(a.b||'+0')+' a impactar')}${a.d?` | ${roll(String(a.d).replace(/\s/g,''),'Daño · '+a.n,esc(a.d))} daño`:''}</li>`).join('')}</ul></div>`:''}
@@ -178,7 +185,7 @@ vFicha=function(v){
 
  <section class="panel" id="s-sk"><div class="phead"><h3 class="h3">Habilidades competentes y rasgos especiales</h3></div>
   ${ed?`<div class="picks">${clsSkN?skPick('clsSk',clsSkL,clsSel,clsSkN,`Habilidades de ${ch.cls}`):''}${spSkN?skPick('spSk',sp.skOpt[1],spSel,spSkN,sp.skOpt[2]):''}${featSk?skPick('featSk',ALL_SK,featSel,3,'Dote Habilidoso'):''}${R.expMax?skPick('exp',Object.keys(R.sk),(ch.exp||[]).filter(k=>R.sk[k]),R.expMax,cr.expFrom||'Pericia'):''}</div>`:''}
-  <div class="sklist">${Object.keys(R.sk).length?Object.keys(R.sk).sort((a,b)=>SK_NAME[a].localeCompare(SK_NAME[b])).map(k=>{ const s=R.skills[k]; return `<div class="skr">${roll('1d20'+(s.val>=0?'+':'')+s.val,SK_NAME[k],`<span class="mono">${sgn(s.val)}</span>`)}<div><b>${SK_NAME[k]}</b>${s.exp?' <span class="tag">Pericia</span>':''}<div class="src">${esc(R.sk[k].join(' · '))} — ${esc(s.parts.join(', '))}</div></div></div>`; }).join(''):`<p class="muted">${need('Todavía no tenés habilidades competentes: elegí las de tu clase arriba.')}</p>`}</div>
+  <div class="sklist">${Object.keys(R.sk).length?[...Object.keys(R.sk),...ALL_SK.filter(k=>!R.sk[k]&&R.skills[k].parts.length>1)].sort((a,b)=>SK_NAME[a].localeCompare(SK_NAME[b])).map(k=>{ const s=R.skills[k]; return `<div class="skr">${roll('1d20'+(s.val>=0?'+':'')+s.val,SK_NAME[k],`<span class="mono">${sgn(s.val)}</span>`)}<div><b>${SK_NAME[k]}</b>${s.exp?' <span class="tag">Pericia</span>':''}${!R.sk[k]?' <span class="tag ix">Sin competencia, con bono</span>':''}<div class="src">${R.sk[k]?esc(R.sk[k].join(' · '))+' — ':''}${esc(s.parts.join(', '))}</div></div></div>`; }).join(''):`<p class="muted">${need('Todavía no tenés habilidades competentes: elegí las de tu clase arriba.')}</p>`}</div>
   <details class="why"><summary>Todas las habilidades</summary><div class="skills">${SKILLS.map(([k,n,a])=>`<div class="skl"><span class="nm">${n} <small class="muted">${AB_SHORT[a]}</small></span>${R.skills[k].prof?'<span class="muted">●</span>':''}${roll('1d20'+(R.skills[k].val>=0?'+':'')+R.skills[k].val,n,`<span class="mono">${sgn(R.skills[k].val)}</span>`)}</div>`).join('')}</div></details>
   <div class="grid2" style="margin-top:12px">
    <div class="trbox"><div class="eyebrow">Otras competencias</div>
@@ -227,14 +234,14 @@ vFicha=function(v){
  const byId=(arr,id)=>(arr||[]).find(x=>x.id===id);
  root.addEventListener('input',e=>{ const t=e.target, d=t.dataset;
   if(d.t){ ch[d.t]=t.value; if(d.t==='name') $('.sh-av',root).textContent=(t.value||'?')[0]; save(); }
-  else if(d.wn){ const w=byId(ch.weapons,d.wn); if(w){ w.n=t.value; save(); } }
+  else if(d.wn){ const w=byId(ch.weapons,d.wn); if(w){ w.n=t.value.trim()===(WEAPONS[w.w]||{}).name?'':t.value; save(); } }
   else if(d.in){ const it=byId(ch.items,d.in); if(it){ it.n=t.value; save(); } }
   else if(d.inote){ const it=byId(ch.items,d.inote); if(it){ it.note=t.value; save(); } }
   else if(d.coin){ ch.coins=Object.assign({},ch.coins,{[d.coin]:t.value===''?'':Number(t.value)}); save(); }
   else if(d.iq){ const it=byId(ch.items,d.iq); if(it){ it.q=t.value===''?'':Number(t.value); save(); } } });
  root.addEventListener('change',e=>{ const t=e.target, d=t.dataset;
   if(d.f){ const f=d.f, old=ch[f]; ch[f]=t.value;
-   if(f==='bg'){ ch.bgAsi=suggestBgAsi(ch.cls,t.value); if(!ch.feat||ch.feat===(BACKGROUNDS[old]||{}).feat) ch.feat=''; }
+   if(f==='bg'){ ch.bgAsi=suggestBgAsi(ch.cls,t.value,ch); if(!ch.feat||ch.feat===(BACKGROUNDS[old]||{}).feat) ch.feat=''; }
    if(f==='feat'&&!t.value) ch.feat='';
    if(f==='cls'){ ch.clsOpt=''; ch.style=''; ch.sub=''; ch.clsSk=[]; const b=JSON.stringify(ch.base||{}); if(b===JSON.stringify(suggestAbilities(old))||AB_KEYS.every(k=>Number((ch.base||{})[k]||10)===10)){ ch.base=suggestAbilities(t.value); if(ch.bg) ch.bgAsi=suggestBgAsi(t.value,ch.bg); toast('Reordené las características para '+t.value+'.'); } }
    if(f==='species'){ ch.lineage=''; ch.size=''; ch.spSk=[]; ch.ctype=''; const sp2=speciesRule(t.value); if(sp2&&sp2.size&&!sp2.size.includes(' o ')) ch.size=sp2.size; }
@@ -246,8 +253,13 @@ vFicha=function(v){
   else if(d.bga){ ch.bgAsi=Object.assign({},ch.bgAsi,{[d.bga]:Number(t.value)||0}); rr(); }
   else if(d.asi){ ch.asi=Object.assign({},ch.asi,{[d.asi]:Number(t.value)||0}); rr(); }
   else if(d.wmb){ const w=byId(ch.weapons,d.wmb); if(w){ w.mb=Number(t.value)||0; rr(); } }
+  else if(d.wbase){ const w=byId(ch.weapons,d.wbase); if(w){ const oldName=(WEAPONS[w.w]||{}).name; if(!w.n||w.n===oldName) w.n=''; w.w=t.value; rr(); } }
+  else if(d.auto){ ch[d.auto]=t.value.trim()===d.def?'':t.value.trim(); rr(); }
+  else if(d.spd){ const v3=Number(t.value)||0; ch[d.spd]=(v3===Number(d.def))?'':v3; rr(); }
   else if(t.id==='wAdd'&&t.value){ ch.weapons=[...(ch.weapons||[]),{id:uid(),w:t.value,mb:0}]; rr(); } });
  root.addEventListener('click',e=>{ const t=e.target.closest('button,[data-cond]'); if(!t) return; const d=t.dataset;
+  if(d.cb){ const arr=(ch[d.cb]||[]).slice(), i=arr.indexOf(d.k); if(i>=0) arr.splice(i,1); else { if(arr.length>=Number(d.max)){ toast('Ya elegiste el máximo; quitá una primero.'); return; } arr.push(d.k); } ch[d.cb]=arr; if(d.cb==='cbAb') ch.bgAsi=arr.length===3?suggestBgAsi(ch.cls,'Personalizado',ch):{}; rr(); return; }
+  if(d.pick&&d.have!==undefined&&!(ch[d.pick]||[]).includes(d.k)){ toast(`Ya tenés ${SK_NAME[d.k]} por ${d.have}. Elegí otra.`); return; }
   if(d.pick){ const arr=(d.pick==='exp'?(ch.exp||[]).filter(k=>R.sk[k]):(ch[d.pick]||[])).slice(), k=d.k, i=arr.indexOf(k); if(i>=0) arr.splice(i,1); else { if(d.full){ toast('Ya elegiste el máximo; quitá una primero.'); return; } arr.push(k); } ch[d.pick]=arr; rr(); }
   else if(d.wdel){ ch.weapons=ch.weapons.filter(w=>w.id!==d.wdel); rr(); }
   else if(d.idel){ ch.items=ch.items.filter(w=>w.id!==d.idel); rr(); }
