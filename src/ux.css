@@ -610,3 +610,9 @@ button.tp-o{cursor:pointer;width:18px;height:18px}button.tp-o:disabled{cursor:de
 @media print{ .bgt{display:none!important} }
 :root[data-fx="low"] .bgt-ic.spin,:root[data-fx="low"] .bgt-bar.ind i{animation:none}
 .bgt-row small,.bgt-rh b{white-space:normal;overflow:visible}
+/* ===== Menú del personaje ===== */
+.cm-menu{position:fixed;right:auto;top:auto;min-width:260px;max-width:min(340px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;z-index:95}
+.cm-h{display:flex;align-items:center;gap:10px;padding:8px 10px 6px}.cm-h b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cm-note{font-size:.84rem;padding:4px 10px 8px;line-height:1.35}
+.cm-menu.sheet{left:8px;right:8px;max-width:none;bottom:calc(76px + env(safe-area-inset-bottom,0px));border-radius:18px;animation:toastIn .3s var(--spring)}
+.cm-menu.sheet button:not(.colb){min-height:46px;font-size:1rem}

@@ -13,7 +13,7 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 - Si agregás un archivo nuevo en `src/`, sumalo a `build.sh` en el lugar correcto. Los `.css` también se listan ahí: `style.css`, `fx.css`, `studio.css` y `ux.css`, en ese orden.
 - `index.html` es **generado**: no lo edites a mano. Después de tocar `src/`, ejecutá `./build.sh` y commiteá también el `index.html` regenerado.
 - `worker.js` es el servidor de Cloudflare Workers. Sirve los archivos estáticos y responde `/api/*` con un Durable Object SQLite (`OzDB`): cuentas, sesiones, sincronización, archivos (blobs y PDF por partes), campañas y fichas compartidas. La configuración está en `wrangler.jsonc`.
-- `vendor/` tiene pdf.js y Tesseract (OCR en español e inglés) servidos localmente.
+- `vendor/` tiene pdf.js, Tesseract (OCR en español e inglés) y html2canvas + jsPDF (descarga de la hoja en PDF), servidos localmente.
 - `.assetsignore` excluye del sitio publicado lo que no es la app (`src/`, `worker.js`, etc.).
 
 ## Mapa de `src/`
@@ -36,7 +36,10 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 ## Decisiones ya tomadas
 - **Modo jugador:** la ficha abre en la vista **Hoja**, que sigue la plantilla clásica de una página de D&D 5e (clases `tp-*` en `sheet-views.js` y `ux.css`). Respetá esa disposición. Es interactiva: PG, descansos, salvaciones de muerte, inspiración y espacios de conjuro.
 - **Celular primero:** todo tiene que verse y usarse bien a 390 px de ancho, sin scroll horizontal y con áreas táctiles de al menos 34 px. En celular hay una barra de pestañas fija abajo y el botón de dados (`.fab`) abajo a la derecha: no taparlos.
-- Las tareas largas (OCR, subidas, descargas, zip) se informan en la barra de `Tasks` y, si se puede, son pausables.
+- Las tareas largas (OCR, subidas, descargas, zip, PDF) se informan en la barra de `Tasks` y, si se puede, son pausables.
+- **OCR:** procesa varias páginas en paralelo (hasta 4 workers, según núcleos y memoria). Mientras Lau usa la app baja a un solo worker y renderiza las páginas cuando el navegador está libre. Durante el OCR guarda solo en local y sube a la nube al terminar cada manual, para no trabar la app.
+- Tocar un personaje en las listas abre un menú (`charMenu` en `players.js`) con abrir ficha, agregar a una campaña o quitarlo y eliminar.
+- La vista Hoja tiene **Descargar PDF** (`sheetPdf` en `sheet-views.js`): arma un A4 por página a partir del diseño de escritorio, aunque se descargue desde el celular.
 - Sin cuenta, todo se guarda en el navegador (localStorage e IndexedDB). Con cuenta, se sincroniza.
 - No uses logos ni arte con marca registrada (por ejemplo, el logo de D&D).
 

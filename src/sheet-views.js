@@ -30,7 +30,7 @@ function sheetHeadView(ch,R,mode,ed){
  const camp=ch.camp&&Auth.camp(ch.camp), isDM=camp&&camp.role==='dm', back=Camp.isMine(ch)?'jugador':'personajes';
  return `<div class="panel sh-head pv-head"><button class="btn ghost icon" data-go="${back}" aria-label="Volver">${I.back}</button><div class="av sh-av" style="background:${esc(ch.color||'#d6a44c')}">${esc((ch.name||'?')[0])}</div>
   <div class="sh-id"><h2 class="pv-name">${esc(ch.name||'Sin nombre')}${ch.nick?` <small>“${esc(ch.nick)}”</small>`:''}</h2><div class="sh-meta"><span>${esc([ch.species,R.cl&&`${ch.cls} ${R.L}${ch.sub?' · '+ch.sub:''}`,ch.bg].filter(Boolean).join(' · '))}</span>${ownerLabel(ch)?`<span>${I.user} ${esc(ownerLabel(ch))}</span>`:''}${camp?`<span>${I.flag} ${esc(camp.name)}${isDM?' · sos el DM':''}</span>`:''}</div></div>
-  <div class="sh-act">${modeSeg(ch,mode,ed)}<button class="btn sm" data-go="ficha/${ch.id}/lore">${I.book} Lore</button>${mode==='hoja'?`<button class="btn sm" id="csPrint">${I.download||''} Imprimir o PDF</button>`:''}${(isDM||Camp.isParty(ch))&&mode==='jugar'?`<button class="btn sm" id="shCombat">${I.swords} Al combate</button>`:''}</div></div>`;
+  <div class="sh-act">${modeSeg(ch,mode,ed)}<button class="btn sm" data-go="ficha/${ch.id}/lore">${I.book} Lore</button>${mode==='hoja'?`<button class="btn sm" id="csPdf">${I.download||''} Descargar PDF</button>`:''}${(isDM||Camp.isParty(ch))&&mode==='jugar'?`<button class="btn sm" id="shCombat">${I.swords} Al combate</button>`:''}</div></div>`;
 }
 
 /* ---------- Jugar: guía compacta para la mesa ---------- */
@@ -88,7 +88,7 @@ function vPlay(v,ch,R,ed){
 }
 function bindViewActions(v,ch,R,ed){
  const root=$('.sheet',v);
- $('#csPrint',v)?.addEventListener('click',()=>{ $$('.tp-feat details',v).forEach(d=>d.open=true); window.print(); });
+ $('#csPdf',v)?.addEventListener('click',e=>sheetPdf(ch,v,e.currentTarget));
  $('#shCombat',v)?.addEventListener('click',()=>{ const cs=CS(); if(cs.list.find(k=>k.ref===ch.id)){ toast('Ya está en el combate.'); return; } cs.list.push({id:uid(),name:ch.name||'PJ',kind:'pj',ref:ch.id,init:null,dex:R.ab.dex.mod,ac:R.ac,hp:ch.hp??R.max,max:R.max,tmp:ch.tmp||0,conds:[],conc:false,ds:{s:0,f:0},level:R.L}); clog(`Se une ${ch.name}`); saveCombat(); toast(`${ch.name} entra al combate.`); });
  if(!ed) return;
  const rr=()=>{ const y=window.scrollY; applyDerived(ch,charRules(ch)); Store.put('characters',ch); render(true); requestAnimationFrame(()=>window.scrollTo(0,y)); };
@@ -189,4 +189,33 @@ function vClassic(v,ch,R,ed){
  </div>`:''}
  </div></div>`;
  bindViewActions(v,ch,R,ed);
+}
+
+/* ---------- Descargar la hoja como PDF (A4, una hoja por página, igual a la vista Hoja en escritorio) ---------- */
+async function sheetPdf(ch,v,btn){
+ const name=(ch.name||'Personaje').replace(/[\\/:*?"<>|]+/g,' ').trim()||'Personaje';
+ if(btn){ if(btn.disabled) return; btn.disabled=true; }
+ Tasks.set('pdf',{label:`PDF · ${ch.name||'Hoja'}`,sub:'Preparando la hoja…',pct:.02});
+ let ifr=null;
+ try{
+  await loadScript(abs('vendor/pdfgen/html2canvas.min.js')); await loadScript(abs('vendor/pdfgen/jspdf.umd.min.js'));
+  const wrap=$('.cs-wrap',v).cloneNode(true); $$('details',wrap).forEach(d=>d.setAttribute('open',''));
+  ifr=document.createElement('iframe'); ifr.setAttribute('aria-hidden','true'); ifr.tabIndex=-1;
+  ifr.style.cssText='position:fixed;left:-12000px;top:0;width:940px;height:1600px;border:0;opacity:0;pointer-events:none';
+  document.body.append(ifr);
+  const d=ifr.contentDocument, css=[...document.querySelectorAll('style,link[rel="stylesheet"]')].map(e=>e.outerHTML).join('');
+  d.open(); d.write(`<!doctype html><html lang="es"><head><meta charset="utf-8">${css}<style>html,body{background:#fff!important;margin:0}body{padding:20px;min-height:0}body::before,body::after{display:none!important}.cs-wrap{gap:20px;overflow:visible;padding:0}.tp-page,.cs-page{box-shadow:none!important}.tp-hpctl,.tp-rest,.tp-dsr{display:none!important}.tp-page b.roll,.cs-page .roll{border-bottom:0!important}</style></head><body><div class="sheet classic">${wrap.outerHTML}</div></body></html>`); d.close();
+  await new Promise(r=>setTimeout(r,60)); try{ await d.fonts.ready; }catch(e){} await new Promise(r=>setTimeout(r,250));
+  const pages=$$('.tp-page,.cs-page',d), {jsPDF}=window.jspdf, pdf=new jsPDF({unit:'mm',format:'a4',compress:true});
+  for(let i=0;i<pages.length;i++){
+   Tasks.set('pdf',{label:`PDF · ${ch.name||'Hoja'}`,sub:`Página ${i+1} de ${pages.length}`,pct:.1+.85*i/pages.length});
+   const cv=await html2canvas(pages[i],{scale:2,backgroundColor:'#fdfcf9',windowWidth:940,logging:false,useCORS:true});
+   if(i) pdf.addPage();
+   let w=194, h=w*cv.height/cv.width; if(h>281){ h=281; w=h*cv.width/cv.height; }
+   pdf.addImage(cv.toDataURL('image/jpeg',.9),'JPEG',(210-w)/2,8,w,h); cv.width=0; }
+  pdf.setProperties({title:`${ch.name||'Personaje'} · Hoja de personaje`,creator:'OperatorlZ'});
+  pdf.save(`${name} - Hoja de personaje.pdf`);
+  toast('Listo: se descargó la hoja en PDF.');
+ }catch(e){ console.error(e); toast('No pude armar el PDF: '+(e.message||e),'bad'); }
+ finally{ if(ifr) ifr.remove(); Tasks.end('pdf'); if(btn) btn.disabled=false; }
 }

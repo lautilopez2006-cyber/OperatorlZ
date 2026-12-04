@@ -196,7 +196,7 @@ vPersonajes=function(v){
    <div class="row mono" style="justify-content:space-between;margin-top:10px;font-size:.88rem"><span>PG <b>${c.hp??c.max??'—'}</b>/${c.max||'—'}</span><span>CA <b>${c.ac||'—'}</b></span><span>Ini <b>${fm(mod(c.dex))}</b></span><span>PP <b>${charCalc(c).pp}</b></span></div>
    ${(c.conds||[]).length?`<div class="row" style="gap:4px;margin-top:8px">${c.conds.map(k=>`<span class="tag">${esc(k)}</span>`).join('')}</div>`:''}</div>`; }).join('')}</div>`
  :`<div class="empty"><div class="h3">${camp?'Todavía no hay personajes en esta campaña':'El grupo está vacío'}</div>${camp?'Cuando tus jugadores se unan con el código y creen su ficha, aparecen acá. También podés crear fichas vos y que ellos las tomen.':'Creá las fichas de tus jugadores para tener a mano PG, CA, salvaciones y notas.'}<div style="margin-top:12px"><button class="btn pri" id="pcnew2">${I.plus} Nuevo personaje</button></div></div>`}</div>`;
- v.onclick=e=>{ const cd=e.target.closest('.card[data-id]'); if(cd) go(charRoute(cd.dataset.id)); };
+ v.onclick=e=>{ const cd=e.target.closest('.card[data-id]'); if(cd) charMenu(Store.data.characters[cd.dataset.id],cd,e); };
  $('#pcnew',v).onclick=()=>quickChar(); $('#pcnew2',v)?.addEventListener('click',()=>quickChar());
  $('#pccomb',v).onclick=()=>{ const n=addPCsToCombat(); toast(n?`${n} personajes añadidos al combate.`:'Ya están en el combate.'); };
  $('#cpLink',v)?.addEventListener('click',()=>copyInvite(camp));
@@ -267,7 +267,7 @@ function vJugador(v){
  </div>`;
  const nw=()=>quickChar({player:true}); $('#jNew',v).onclick=nw; $('#jNew2',v)?.addEventListener('click',nw);
  $('#joinF',v).onsubmit=async e=>{ e.preventDefault(); const code=$('#joinC').value.trim(); if(!code){ $('#joinC').focus(); return; } await joinCamp(code); };
- v.onclick=async e=>{ const cd=e.target.closest('.card[data-id],[data-open]'); if(cd){ go(charRoute(cd.dataset.id||cd.dataset.open)); return; }
+ v.onclick=async e=>{ const cd=e.target.closest('.card[data-id]'); if(cd){ charMenu(Store.data.characters[cd.dataset.id],cd,e); return; } const op=e.target.closest('[data-open]'); if(op){ go(charRoute(op.dataset.open)); return; }
   const cl=e.target.closest('[data-claim]'); if(cl){ try{ await api('/chars/claim',{body:{id:cl.dataset.claim}}); Sync.charFull=true; await Sync.pull(); toast('¡Listo! Esa ficha ahora es tuya.'); go(charRoute(cl.dataset.claim)); }catch(er){ toast(er.message,'bad'); } return; }
   const lv=e.target.closest('[data-leave]'); if(lv){ const c=Auth.camp(lv.dataset.leave); confirmBox(`¿Salir de ${c.name}? Tus fichas siguen en tu cuenta, fuera de la campaña.`,async()=>{ try{ await campOp('leave',{id:c.id}); toast('Saliste de la campaña.'); render(true); }catch(er){ toast(er.message,'bad'); } },'Salir'); } };
 }
@@ -324,3 +324,34 @@ function logoutDialog(){
  $('[data-c]',md.el).onclick=md.close; $('[data-s]',md.el).onclick=async()=>{ const w=vals(md.el).wipe; md.close(); await doLogout(w); toast('Sesión cerrada.'); };
 }
 document.addEventListener('click',e=>{ const a=e.target.closest('[data-auth]'); if(a){ e.preventDefault(); authModal(a.dataset.auth); } });
+
+/* ----- Menú al tocar un personaje: abrir, campaña (agregar o quitar) y eliminar ----- */
+function charMenu(c,card,ev){
+ if(!c) return; $('.cm-menu')?.remove();
+ const own=!Auth.on||!c.owner||c.owner===Auth.user.id;
+ if(!own&&!Camp.canEdit(c)){ go(charRoute(c.id)); return; }
+ const cur=c.camp&&Auth.on?Auth.camp(c.camp):null, camps=Auth.on?Auth.camps.filter(k=>k.id!==c.camp):[];
+ const m=document.createElement('div'); m.className='pop-menu cm-menu'; m.setAttribute('role','menu');
+ m.innerHTML=`<div class="cm-h"><span class="av sm" style="background:${esc(c.color||'#d6a44c')}">${esc((c.name||'?')[0])}</span><b>${esc(c.name||'Sin nombre')}</b></div>
+  <button data-a="open" role="menuitem">${I.user} Abrir ficha</button><hr>
+  ${own?(Auth.on?`<div class="eyebrow" style="padding:4px 10px">Campaña</div>
+   ${cur?`<button data-a="out" role="menuitem">${I.x||I.close||'<i class="sp"></i>'} Quitar de ${esc(cur.name)}</button>`:''}
+   ${camps.map(k=>`<button data-camp="${k.id}" role="menuitem">${I.plus} ${cur?'Mover a':'Agregar a'} ${esc(k.name)} <small class="muted">${k.role==='dm'?'DM':'jugador'}</small></button>`).join('')}
+   ${!cur&&!camps.length?`<div class="muted cm-note">Todavía no estás en ninguna campaña. Creá una o uníte con el código de tu DM.</div>`:''}`
+   :`<div class="muted cm-note">Para agregarlo a una campaña necesitás una cuenta.</div><button data-a="acc" role="menuitem">${I.user} Crear cuenta o ingresar</button>`)+'<hr>':''}
+  ${own?`<button data-a="del" class="dg" role="menuitem">${I.trash} Eliminar personaje</button>`:''}`;
+ document.body.append(m);
+ if(innerWidth>640){ const r=card.getBoundingClientRect(), x=ev&&ev.clientX?ev.clientX:r.left+20, y=ev&&ev.clientY?ev.clientY:r.top+20, mw=m.offsetWidth, mh=m.offsetHeight;
+  m.style.left=Math.max(8,Math.min(x,innerWidth-mw-8))+'px'; m.style.top=Math.max(8,Math.min(y,innerHeight-mh-8))+'px'; }
+ else m.classList.add('sheet');
+ const close=()=>{ m.remove(); document.removeEventListener('click',off,true); document.removeEventListener('keydown',esc_); };
+ const off=e=>{ if(!m.contains(e.target)){ e.stopPropagation(); e.preventDefault(); close(); } };
+ const esc_=e=>{ if(e.key==='Escape') close(); };
+ setTimeout(()=>{ document.addEventListener('click',off,true); document.addEventListener('keydown',esc_); },0);
+ m.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; close(); const a=b.dataset.a;
+  if(a==='open') go(charRoute(c.id));
+  else if(a==='acc') authModal('login');
+  else if(a==='out'){ const n=cur.name; c.camp=null; c.party=!Camp.isMine(c)&&c.party; Store.put('characters',c); toast(`${c.name||'El personaje'} ya no está en ${n}.`); render(true); }
+  else if(b.dataset.camp){ const k=Auth.camp(b.dataset.camp); c.camp=k.id; c.party=k.role==='dm'; Store.put('characters',c); toast(`${c.name||'El personaje'} ahora está en ${k.name}.`); render(true); }
+  else if(a==='del') confirmBox(`¿Eliminar a ${c.name||'este personaje'}? Se borra su ficha y no se puede deshacer.`,()=>{ Store.del('characters',c.id); toast('Personaje eliminado.'); render(true); }); };
+}
