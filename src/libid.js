@@ -187,7 +187,7 @@ const safeName=s=>String(s||'sin título').replace(/[\\/:*?"<>|]+/g,' ').replace
 async function downloadLibrary(){
  const l=Store.list('manuals').sort((a,b)=>a.title.localeCompare(b.title)); if(!l.length){ toast('La biblioteca está vacía.'); return; }
  const md=modal({title:'Descargar biblioteca',body:`<p style="margin-top:0">Armo un zip con tus ${l.length} manuales: los PDF originales, el texto de los que no son PDF y una lista con la ficha de cada uno.</p><div class="prog"><i id="zpb"></i></div><p class="muted" id="zpt" style="font-size:.88rem;margin-bottom:0">Preparando…</p>`});
- const set=(p,t)=>{ const b=$('#zpb',md.el), x=$('#zpt',md.el); if(b) b.style.width=Math.round(p*100)+'%'; if(x) x.textContent=t; };
+ const set=(p,t)=>{ const b=$('#zpb',md.el), x=$('#zpt',md.el); if(b) b.style.width=Math.round(p*100)+'%'; if(x) x.textContent=t; if(p>=1) Tasks.end('zip'); else Tasks.set('zip',{label:'Zip de la biblioteca',sub:t,pct:p}); };
  try{ const files=[], used=new Set(), uniq=n=>{ let x=n, i=2; while(used.has(x.toLowerCase())){ x=n.replace(/(\.[^.]+)$/,` (${i++})$1`); } used.add(x.toLowerCase()); return x; };
   const missing=[];
   for(let i=0;i<l.length;i++){ const m=l[i]; set(i/l.length*.5,`Reuniendo ${m.title}…`);
@@ -204,6 +204,7 @@ async function downloadLibrary(){
   const a=document.createElement('a'); a.href=URL.createObjectURL(zip); a.download=`Biblioteca OperatorlZ ${new Date().toISOString().slice(0,10)}.zip`; document.body.append(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },60000);
   set(1,`Listo: ${(zip.size/1048576).toFixed(1)} MB.${missing.length?` Faltaban ${missing.length} PDF; incluí su texto.`:''}`); setTimeout(md.close,2500);
  }catch(e){ console.error(e); set(1,'No pude armar el zip: '+(e.message||e)); }
+ finally{ Tasks.end('zip'); }
 }
 
 /* ----- Vista de la biblioteca: ficha bajo el título, estado en la nube y descarga ----- */

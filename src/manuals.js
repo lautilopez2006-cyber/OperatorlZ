@@ -92,22 +92,27 @@ async function importFiles(files,ui){
 
 /* OCR automático en segundo plano */
 const OCR={
- running:false,worker:null,cur:null,
- async kick(){ if(this.running) return; this.running=true;
-  try{ for(;;){ const m=Store.list('manuals').find(x=>x.ocr&&x.ocr.done<x.ocr.total&&x.hasPdf&&!x.ocrFail); if(!m) break; this.cur=m.id; await this.run(m); } }
-  catch(e){ console.error(e); } finally{ this.running=false; this.cur=null; if(this.worker){ try{ await this.worker.terminate(); }catch(e){} this.worker=null; } }
+ running:false,worker:null,cur:null,paused:!!lsGet('oz:ocrPaused',false),
+ pending(){ return Store.list('manuals').filter(x=>x.ocr&&x.ocr.done<x.ocr.total&&x.hasPdf&&!x.ocrFail); },
+ task(m){ const L=this.pending(); m=m||L[0]; if(!m){ Tasks.end('ocr'); return; } const more=L.filter(x=>x.id!==m.id).length;
+  Tasks.set('ocr',{label:`OCR · ${m.title}`,sub:`Página ${Math.min(m.ocr.done+1,m.ocr.total)} de ${m.ocr.total}${more?` · ${more} manual${more>1?'es':''} más en cola`:''}`,done:m.ocr.done,total:m.ocr.total,paused:this.paused,
+   pause:()=>{ this.paused=true; lsSet('oz:ocrPaused',true); this.task(); toast('OCR en pausa. Termina la página actual y se detiene.'); },
+   resume:()=>{ this.paused=false; lsSet('oz:ocrPaused',false); this.task(); this.kick(); }}); },
+ async kick(){ if(this.running) return; if(this.paused){ this.task(); return; } this.running=true;
+  try{ for(;;){ if(this.paused) break; const m=this.pending()[0]; if(!m) break; this.cur=m.id; this.task(m); await this.run(m); } }
+  catch(e){ console.error(e); } finally{ this.running=false; this.cur=null; if(this.worker){ try{ await this.worker.terminate(); }catch(e){} this.worker=null; } if(this.paused) this.task(); else Tasks.end('ocr'); }
  },
  async run(m){
   const content=await manualContent(m), doc=await openPdf(m.id); if(!content||!doc){ m.ocrFail=true; Store.put('manuals',m); return; }
   if(!this.worker){ try{ const local=!window.claude&&location.protocol.startsWith('http'); if(local){ await loadScript(abs('vendor/ocr/tesseract.min.js')); this.worker=await Tesseract.createWorker(['spa','eng'],1,{workerPath:abs('vendor/ocr/worker.min.js'),corePath:abs('vendor/ocr'),langPath:abs('vendor/ocr'),gzip:true}); } else { await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'); this.worker=await Tesseract.createWorker('spa+eng'); } }
    catch(e){ m.ocrFail=true; Store.put('manuals',m); toast('No pude iniciar el reconocimiento de texto (OCR). Funciona en la versión publicada en Cloudflare con conexión a internet.','bad'); return; } }
   const todo=content.ocrTodo||[];
-  while(m.ocr.done<todo.length){ const i=todo[m.ocr.done];
+  while(m.ocr.done<todo.length){ if(this.paused){ await IDB.set(m.id,content); Store.put('manuals',m); ocrUI(m); return; } const i=todo[m.ocr.done];
    const pg=await doc.getPage(i+1); const v0=pg.getViewport({scale:1}); const vp=pg.getViewport({scale:Math.min(2.5,1700/v0.width)});
    const cv=document.createElement('canvas'); cv.width=vp.width; cv.height=vp.height; await pg.render({canvas:cv,canvasContext:cv.getContext('2d'),viewport:vp}).promise; pg.cleanup();
    const {data}=await this.worker.recognize(cv); cv.width=0;
    content.pages[i]=(data.text||'').split(/\n\s*\n/).map(p=>p.replace(/-\n/g,'').replace(/\s*\n\s*/g,' ').trim()).filter(p=>p.length>1).map(p=>['p',p]);
-   normCache.delete(m.id+':'+i); m.ocr.done++;
+   normCache.delete(m.id+':'+i); m.ocr.done++; this.task(m);
    if(m.ocr.done%4===0||m.ocr.done===todo.length){ await IDB.set(m.id,content); if(!m.lang&&(m.ocr.done>=3||m.ocr.done===todo.length)){ m.lang=detectLang(content.pages.map(p=>p.map(b=>b[1]).join(' ')).join(' ')); } m.chars=content.pages.reduce((s,p)=>s+p.reduce((a,b)=>a+b[1].length,0),0); Store.put('manuals',m); ocrUI(m); }
    if(!Store.get('manuals',m.id)) return; }
   toast(`${m.title}: reconocimiento de texto terminado.`);

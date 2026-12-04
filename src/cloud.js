@@ -151,8 +151,14 @@ async function wipeLocal(){
 /* ===== Archivos: capas de mapas, wiki importada y texto de los manuales ===== */
 const _idbSet=IDB.set.bind(IDB), _idbGet=IDB.get.bind(IDB), _idbDel=IDB.del.bind(IDB);
 const Blobs={
- q:new Map(), running:false, prog:{}, subs:new Set(),
- emitP(key){ for(const f of this.subs) try{ f(key) }catch(e){} },
+ q:new Map(), running:false, prog:{}, subs:new Set(), paused:false,
+ emitP(key){ for(const f of this.subs) try{ f(key) }catch(e){} this.task(); },
+ task(){ if(typeof Tasks==='undefined') return; const e=Object.entries(this.prog).find(([,p])=>p.up||p.down); if(!e){ Tasks.end('sync'); return; }
+  const [key,p]=e, i=key.indexOf(':'), st=key.slice(0,i), id=key.slice(i+1), m=st==='pdfs'||st==='manuals'?Store.get('manuals',id):null, name=m?m.title:'archivo', mb=n=>(n/1048576).toFixed(1);
+  const q=[...this.q.keys()].filter(k=>k!==key).length;
+  Tasks.set('sync',{label:`${p.up?'Subiendo':'Descargando'} ${st==='pdfs'?'PDF':'datos'} · ${name}`,sub:`${mb(p.done)} de ${mb(p.total)} MB${q?` · ${q} en cola`:''}`,done:p.done,total:p.total,paused:this.paused,
+   pause:()=>{ this.paused=true; this.task(); }, resume:()=>{ this.paused=false; this.task(); }}); },
+ async hold(){ while(this.paused) await new Promise(r=>setTimeout(r,400)); },
  key(st,k){ return st+':'+k; },
  async encode(v){
   if(v instanceof Blob) return {body:v,type:'blob:'+(v.type||'')};
@@ -180,11 +186,11 @@ const Blobs={
     }catch(e){ if(e.code==='offline'){ this.q.set(key,job); await new Promise(r=>setTimeout(r,10000)); } else if(e.code==='grande'||e.code==='cuota') toast(e.message,'bad'); } } }
   finally{ this.running=false; } },
  async putChunked(key,blob,type,t){ const total=blob.size, CH=4*1536*1024; let off=0;
-  do{ const part=blob.slice(off,off+CH), fin=off+CH>=total; this.prog[key]={up:1,done:off,total}; this.emitP(key);
+  do{ await this.hold(); const part=blob.slice(off,off+CH), fin=off+CH>=total; this.prog[key]={up:1,done:off,total}; this.emitP(key);
    await api(`/blob?k=${encodeURIComponent(key)}&off=${off}&total=${total}${fin?'&final=1':''}`,{method:'PUT',raw:true,body:part,headers:{'X-Type':type,'X-Updated':String(t)}}); off+=CH; } while(off<total);
-  this.prog[key]={up:1,done:total,total}; },
+  this.prog[key]={up:1,done:total,total}; this.emitP(key); },
  async getChunked(key){ const info=await api('/blob?info=1&k='+encodeURIComponent(key)); const out=[]; const step=4; let got=0;
-  for(let i=0;i<info.parts;i+=step){ const r=await api(`/blob?k=${encodeURIComponent(key)}&from=${i}&to=${Math.min(info.parts-1,i+step-1)}`,{blob:true}); const b=await r.blob(); out.push(b); got+=b.size; this.prog[key]={down:1,done:got,total:info.size}; this.emitP(key); }
+  for(let i=0;i<info.parts;i+=step){ await this.hold(); const r=await api(`/blob?k=${encodeURIComponent(key)}&from=${i}&to=${Math.min(info.parts-1,i+step-1)}`,{blob:true}); const b=await r.blob(); out.push(b); got+=b.size; this.prog[key]={down:1,done:got,total:info.size}; this.emitP(key); }
   delete this.prog[key]; this.emitP(key);
   return {blob:new Blob(out),type:info.type,updated:info.updated}; },
  async fetchNow(key){ const rb=Sync.remoteB[key];
