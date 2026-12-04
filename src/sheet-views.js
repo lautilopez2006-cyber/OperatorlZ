@@ -1,5 +1,5 @@
 /* ===== Tres versiones de la ficha: Editar, Jugar (guía compacta) y Hoja clásica ===== */
-const SHEET_MODES=[['editar','Editar',()=>I.edit],['jugar','Jugar',()=>I.d20],['hoja','Hoja clásica',()=>I.book]];
+const SHEET_MODES=[['editar','Editar',()=>I.edit],['jugar','Jugar',()=>I.d20],['hoja','Hoja',()=>I.book]];
 function modeSeg(ch,mode,ed){ return `<div class="mseg" role="tablist" aria-label="Versión de la ficha">${SHEET_MODES.filter(m=>ed||m[0]!=='editar').map(([k,t,ic])=>`<a href="#ficha/${ch.id}/${k}" class="${k===mode?'on':''}" role="tab" aria-selected="${k===mode}">${ic()}<span>${t}</span></a>`).join('')}</div>`; }
 const _vFichaEdit=vFicha;
 vFicha=function(v){
@@ -7,9 +7,10 @@ vFicha=function(v){
  const ch=Store.data.characters[FICHA.id];
  if(!ch||ch._lvl==='sum'||sub==='lore') return _vFichaEdit(v);
  const ed=Camp.canEdit(ch);
- let mode=['editar','jugar','hoja'].includes(sub)?sub:lsGet('oz:sheetMode:'+ch.id,ed?'editar':'jugar');
+ const pm=typeof getMode==='function'&&getMode()==='player';
+ let mode=['editar','jugar','hoja'].includes(sub)?sub:pm?'hoja':lsGet('oz:sheetMode:'+ch.id,ed?'editar':'jugar');
  if(!ed&&mode==='editar') mode='jugar';
- lsSet('oz:sheetMode:'+ch.id,mode);
+ if(!pm) lsSet('oz:sheetMode:'+ch.id,mode);
  if(mode==='editar'){ _vFichaEdit(v); const act=$('.sh-act',v); if(act) act.insertAdjacentHTML('afterbegin',modeSeg(ch,mode,ed)); return; }
  if(migrateChar(ch)&&ed){ applyDerived(ch,charRules(ch)); Store.put('characters',ch); }
  const R=charRules(ch); applyDerived(ch,R);
@@ -87,7 +88,7 @@ function vPlay(v,ch,R,ed){
 }
 function bindViewActions(v,ch,R,ed){
  const root=$('.sheet',v);
- $('#csPrint',v)?.addEventListener('click',()=>window.print());
+ $('#csPrint',v)?.addEventListener('click',()=>{ $$('.tp-feat details',v).forEach(d=>d.open=true); window.print(); });
  $('#shCombat',v)?.addEventListener('click',()=>{ const cs=CS(); if(cs.list.find(k=>k.ref===ch.id)){ toast('Ya está en el combate.'); return; } cs.list.push({id:uid(),name:ch.name||'PJ',kind:'pj',ref:ch.id,init:null,dex:R.ab.dex.mod,ac:R.ac,hp:ch.hp??R.max,max:R.max,tmp:ch.tmp||0,conds:[],conc:false,ds:{s:0,f:0},level:R.L}); clog(`Se une ${ch.name}`); saveCombat(); toast(`${ch.name} entra al combate.`); });
  if(!ed) return;
  const rr=()=>{ const y=window.scrollY; applyDerived(ch,charRules(ch)); Store.put('characters',ch); render(true); requestAnimationFrame(()=>window.scrollTo(0,y)); };
@@ -112,46 +113,61 @@ function vClassic(v,ch,R,ed){
  const byLv={}; for(const n of ch.spellsL||[]){ const s=spellOf(n); (byLv[s.level||1]=byLv[s.level||1]||[]).push(s.name); }
  const slotsFor=l=>R.pact?(l===R.pact.lv?R.pact.n:0):(R.slots[l-1]||0);
  const usedFor=l=>R.pact?(l===R.pact.lv?(ch.pactU||0):0):((ch.slotsU||{})[l]||0);
+ const ab3={str:'Fuerza',dex:'Destreza',con:'Constitución',int:'Inteligencia',wis:'Sabiduría',cha:'Carisma'};
+ const hp=Number(ch.hp??R.max), ds=Object.assign({s:0,f:0},ch.ds);
+ const li=(expr,label,mark,val,name)=>`<div class="tp-li roll" data-roll="${esc(expr)}" data-label="${esc(label)}">${mark}<u>${val}</u><span>${name}</span></div>`;
+ const dot=(p,e)=>`<i class="tp-o ${p?'on':''} ${e?'ex':''}"></i>`;
+ const dsB=(k,i)=>`<button class="tp-o ${ds[k]>i?'on':''}" data-ds="${k}:${i}" ${ed?'':'disabled'} aria-label="${k==='s'?'Éxito':'Fallo'} ${i+1}"></button>`;
+ const abRows=AB_KEYS.map(k=>{ const a=R.ab[k], sv=R.saves[k];
+  return `<div class="tp-abr"><div class="tp-abx roll" data-roll="${d20(a.mod)}" data-label="Prueba de ${AB_NAME[k]}"><span class="tp-sc">${a.total}</span><b class="tp-mod">${sgn(a.mod)}</b><label>${ab3[k]}</label></div>
+   <div class="tp-abl">${li(d20(sv.val),'Salvación de '+AB_NAME[k],`<i class="tp-dia ${sv.prof?'on':''}"></i>`,sgn(sv.val),'Salvación')}
+   ${SKILLS.filter(x=>x[2]===k).map(([sk,n])=>{ const x=R.skills[sk]; return li(d20(x.val),n,dot(x.prof,x.exp),sgn(x.val),n); }).join('')}</div></div>`; }).join('');
+ const atkRows=atks.slice(0,8).map(a=>`<tr><td>${esc(a.first?a.name:'↳ '+a.sub)}</td><td>${rollB(d20(a.atk),a.name,sgn(a.atk))}</td><td>${a.dmg.map(dm=>rollB(rollExpr(dm.die,dm.m),'Daño · '+a.name,dmgStr(dm.die,dm.m))+(dm.label?` <small>(${esc(dm.label)})</small>`:'')).join(' / ')} <small>${esc(a.type.replace(/^de /,''))}</small></td></tr>`).join('');
+ const cands=(ch.conds||[]).length||ch.exh?`<div class="tp-conds">${(ch.conds||[]).map(esc).join(' · ')}${ch.exh?`${(ch.conds||[]).length?' · ':''}Agotamiento ${ch.exh}`:''}</div>`:'';
  v.innerHTML=`<div class="wrap sheet classic">${sheetHeadView(ch,R,'hoja',ed)}
  <div class="cs-wrap">
- <div class="cs-page">
-  <header class="cs-top">
-   <div class="cs-namebox"><div class="cs-v cs-name">${esc(ch.name||'')}</div><label>Nombre del personaje${ch.nick?` · “${esc(ch.nick)}”`:''}</label></div>
-   <div class="cs-info">${f('Clase y nivel',esc(`${ch.cls||''} ${R.L}${ch.sub?' ('+ch.sub+')':''}`))}${f('Trasfondo',esc(ch.bg||''))}${f('Jugador',esc(ownerLabel(ch)||ch.player||''))}${f('Especie',esc((ch.species||'')+(ch.lineage?' ('+ch.lineage+')':'')))}${f('Alineamiento',esc(ch.align||''))}${f('Dote de origen',esc(R.feats.map(x=>x.name).join(', ')))}</div>
+ <div class="tp-page">
+  <header class="tp-top">
+   <div class="tp-banner"><div class="tp-name">${esc(ch.name||'')}</div><label>Nombre del personaje${ch.nick?` · “${esc(ch.nick)}”`:''}</label></div>
+   <div class="tp-info">${f('Clase y nivel',esc(`${ch.cls||''} ${R.L}${ch.sub?' · '+ch.sub:''}`))}${f('Trasfondo',esc(ch.bg||''))}${f('Nombre del jugador',esc(ownerLabel(ch)||ch.player||''))}${f('Especie',esc((ch.species||'')+(ch.lineage?' ('+ch.lineage+')':'')))}${f('Alineamiento',esc(ch.align||''))}${f('Puntos de experiencia',esc(ch.xp!=null&&ch.xp!==''?String(ch.xp):''))}</div>
   </header>
-  <div class="cs-cols">
-   <div class="cs-c1">
-    <div class="cs-abwrap">
-     <div class="cs-abs">${AB_KEYS.map(k=>`<div class="cs-ab"><label>${AB_NAME[k]}</label><div class="cs-mod">${rollB(d20(R.ab[k].mod),'Prueba de '+AB_NAME[k],sgn(R.ab[k].mod))}</div><div class="cs-score">${R.ab[k].total}</div></div>`).join('')}</div>
-     <div class="cs-mid">
-      <div class="cs-pill"><span class="cs-circ">${ch.insp?'★':''}</span><label>Inspiración</label></div>
-      <div class="cs-pill"><span class="cs-circ">+${R.pb}</span><label>Bonificador por competencia</label></div>
-      ${box('Tiradas de salvación',AB_KEYS.map(k=>`<div class="cs-li">${bub(R.saves[k].prof)}<u>${rollB(d20(R.saves[k].val),'Salvación de '+AB_NAME[k],sgn(R.saves[k].val))}</u><span>${AB_NAME[k]}</span></div>`).join(''))}
-      ${box('Habilidades',SKILLS.map(([k,n,a])=>`<div class="cs-li">${bub(R.skills[k].prof)}${R.skills[k].exp?'<i class="cs-b on x"></i>':''}<u>${rollB(d20(R.skills[k].val),n,sgn(R.skills[k].val))}</u><span>${n} <small>(${AB_SHORT[a]})</small></span></div>`).join(''))}
-     </div>
+  <div class="tp-grid">
+   <section class="tp-gray tp-c1">
+    <div class="tp-pill"><span class="tp-pv">+${R.pb}</span><label>Bonificador por competencia</label></div>
+    <button class="tp-pill tp-insp ${ch.insp?'on':''}" id="shInsp" ${ed?'':'disabled'} aria-pressed="${!!ch.insp}"><span class="tp-pv">${ch.insp?'★':''}</span><label>Inspiración</label></button>
+    <div class="tp-abs">${abRows}</div>
+    <div class="tp-pill"><span class="tp-pv">${R.pp}</span><label>Sabiduría pasiva (Percepción)</label></div>
+   </section>
+   <section class="tp-gray tp-c2">
+    <div class="tp-trio">
+     <div class="tp-shield"><b>${R.ac}</b><label>Clase de armadura</label>${R.acShield!=null&&!ch.acO?`<small>${ch.shieldOn?`sin escudo ${R.acNo}`:`con escudo ${R.acShield}`}</small>`:''}</div>
+     <div class="tp-sq roll" data-roll="${d20(R.init)}" data-label="Iniciativa · ${esc(ch.name||'')}"><b>${sgn(R.init)}</b><label>Iniciativa</label></div>
+     <div class="tp-sq"><b class="${spd.length>8?'sm':''}">${spd}</b><label>Velocidad</label></div>
     </div>
-    <div class="cs-pill wide"><span class="cs-circ">${R.pp}</span><label>Sabiduría (Percepción) pasiva</label></div>
-    ${box('Otras competencias e idiomas',other.map(x=>`<p>${x}</p>`).join(''),'grow')}
-   </div>
-   <div class="cs-c2">
-    <div class="cs-trio"><div class="cs-shield"><div class="cs-v">${R.ac}</div><label>Clase de armadura</label>${R.acShield!=null&&!ch.acO?`<small>${ch.shieldOn?'con escudo':'+2 con escudo'}</small>`:''}</div>
-     <div class="cs-sq"><div class="cs-v">${rollB(d20(R.init),'Iniciativa',sgn(R.init))}</div><label>Iniciativa</label></div>
-     <div class="cs-sq"><div class="cs-v sm">${spd}</div><label>Velocidad</label></div></div>
-    <div class="cs-box cs-hp"><div class="cs-hpmax">Puntos de golpe máximos <b>${R.max}</b></div><div class="cs-bd big">${Number(ch.hp??R.max)}</div><label>Puntos de golpe actuales</label></div>
-    <div class="cs-box cs-hp sm"><div class="cs-bd">${ch.tmp||'&nbsp;'}</div><label>Puntos de golpe temporales</label></div>
-    <div class="cs-duo">${box('Dados de golpe',`<div class="cs-hd">Total <b>${R.L}d${R.cl?R.cl.hd:8}</b></div>`)}
-     ${box('Salvaciones de muerte',`<div class="cs-ds"><span>Éxitos</span>${[0,1,2].map(i=>bub(ch.ds&&ch.ds.s>i)).join('')}</div><div class="cs-ds"><span>Fallos</span>${[0,1,2].map(i=>bub(ch.ds&&ch.ds.f>i)).join('')}</div>`)}</div>
-    ${box('Ataques y lanzamiento de conjuros',`<table class="cs-atk"><thead><tr><th>Nombre</th><th>Bon. ataque</th><th>Daño / tipo</th></tr></thead><tbody>${atks.slice(0,9).map(a=>`<tr><td>${esc(a.first?a.name:'↳ '+a.sub)}</td><td>${rollB(d20(a.atk),a.name,sgn(a.atk))}</td><td>${a.dmg.map(dm=>rollB(rollExpr(dm.die,dm.m),'Daño · '+a.name,dmgStr(dm.die,dm.m))+(dm.label?` <small>(${dm.label})</small>`:'')).join(' / ')} ${esc(a.type.replace(/^de /,''))}</td></tr>`).join('')}</tbody></table>
-     ${R.castAb?`<p class="cs-note">Conjuros: CD ${R.spDC}, ataque ${sgn(R.spAtk)} (${AB_NAME[R.castAb]}).${(ch.cantrips||[]).length?' Trucos: '+esc(ch.cantrips.join(', '))+'.':''}</p>`:''}`,'grow')}
-    ${box('Equipo',`<div class="cs-eq"><div class="cs-coins">${COINS.map(([k,t])=>`<div><label>${t}</label><span>${(ch.coins||{})[k]||0}</span></div>`).join('')}</div><div class="cs-items">${items.map(esc).join(', ')||'&nbsp;'}</div></div>`,'grow')}
-   </div>
-   <div class="cs-c3">
-    ${box('Rasgos de personalidad',esc(ch.pers||''),'txt')}${box('Ideales',esc(ch.ideals||''),'txt s')}${box('Vínculos',esc(ch.bonds||''),'txt s')}${box('Defectos',esc(ch.flaws||''),'txt s')}
-    ${box('Rasgos y atributos',feats.map(([n,d])=>`<p><b>${esc(n)}.</b> ${esc(d||'')}</p>`).join(''),'grow feats')}
-   </div>
+    <div class="tp-box tp-hp"><div class="tp-hpmax">Puntos de golpe máximos <b>${R.max}</b></div><div class="tp-big ${hp<=0?'down':''}">${hp}</div>${cands}
+     ${ed?`<div class="tp-hpctl"><input class="tp-inp" id="hpAmt" type="number" inputmode="numeric" min="0" placeholder="0" aria-label="Cantidad"><button class="tp-btn bad" data-hp="dmg">Daño</button><button class="tp-btn" data-hp="heal">Curar</button><button class="tp-btn" data-hp="tmp">Temp</button></div>`:''}
+     <label>Puntos de golpe actuales</label></div>
+    <div class="tp-box tp-hp sm"><div class="tp-big">${ch.tmp||''}</div><label>Puntos de golpe temporales</label></div>
+    <div class="tp-duo">
+     <div class="tp-box"><div class="tp-hpmax">Total <b>${R.L}d${R.cl?R.cl.hd:8}</b></div><div class="tp-big md">${rollB(`1d${R.cl?R.cl.hd:8}${R.ab.con.mod?(R.ab.con.mod>0?'+':'')+R.ab.con.mod:''}`,'Dado de golpe',`d${R.cl?R.cl.hd:8}`)}</div>
+      ${ed?`<div class="tp-rest"><button class="tp-btn" data-rest="short">Desc. corto</button><button class="tp-btn" data-rest="long">Desc. largo</button></div>`:''}<label>Dados de golpe</label></div>
+     <div class="tp-box"><div class="tp-ds"><span>Éxitos</span>${[0,1,2].map(i=>dsB('s',i)).join('<i class="tp-dl"></i>')}</div><div class="tp-ds"><span>Fallos</span>${[0,1,2].map(i=>dsB('f',i)).join('<i class="tp-dl"></i>')}</div>
+      <div class="tp-dsr">${rollB('1d20','Salvación de muerte','Tirar d20')}</div><label>Salvaciones de muerte</label></div>
+    </div>
+   </section>
+   <section class="tp-gray tp-c3">
+    ${[['Rasgos de personalidad',ch.pers],['Ideales',ch.ideals],['Vínculos',ch.bonds],['Defectos',ch.flaws]].map(([t,x])=>`<div class="tp-box txt"><div class="tp-bd">${esc(x||'')}</div><label>${t}</label></div>`).join('')}
+   </section>
+   <div class="tp-box tp-atk">
+    <table><thead><tr><th>Nombre</th><th>Bon. at.</th><th>Daño / tipo</th></tr></thead><tbody>${atkRows}</tbody></table>
+    ${R.castAb?`<p class="tp-note">Conjuros: CD ${R.spDC} · ataque ${rollB(d20(R.spAtk),'Ataque de conjuro',sgn(R.spAtk))} (${AB_NAME[R.castAb]}).${(ch.cantrips||[]).length?` Trucos: ${ch.cantrips.map(n=>{ const s=spellOf(n); return `<span ${s.id?`data-entry="spell:${esc(s.id)}" class="tp-lnk"`:''}>${esc(n)}</span>`; }).join(', ')}.`:''}</p>`:''}
+    <label>Ataques y lanzamiento de conjuros</label></div>
+   <div class="tp-box tp-feat"><div class="tp-bd">${feats.map(([n,d])=>`<details><summary><b>${esc(n)}</b></summary><p>${esc(d||'')}</p></details>`).join('')||'&nbsp;'}</div><label>Rasgos y atributos</label></div>
+   <div class="tp-box tp-other"><div class="tp-bd">${other.map(x=>`<p>${x}</p>`).join('')}</div><label>Otras competencias e idiomas</label></div>
+   <div class="tp-box tp-eq"><div class="tp-eqg"><div class="tp-coins">${COINS.map(([k,t])=>`<div><span>${t}</span><b>${(ch.coins||{})[k]||0}</b></div>`).join('')}</div><div class="tp-items">${items.map(x=>`<p>${esc(x)}</p>`).join('')||'&nbsp;'}</div></div><label>Equipo</label></div>
   </div>
  </div>
- <div class="cs-page cs-p2">
+ ${[ch.age,ch.height,ch.weight,ch.eyes,ch.skin,ch.hair,ch.look,ch.allies,ch.story,ch.lNotes,ch.invNotes].some(Boolean)||(ch.items||[]).some(i=>i.note)?`<div class="cs-page cs-p2">
   <header class="cs-top">
    <div class="cs-namebox"><div class="cs-v cs-name">${esc(ch.name||'')}</div><label>Nombre del personaje</label></div>
    <div class="cs-info">${f('Edad',esc(ch.age||''))}${f('Altura',esc(ch.height||''))}${f('Peso',esc(ch.weight||''))}${f('Ojos',esc(ch.eyes||''))}${f('Piel',esc(ch.skin||''))}${f('Pelo',esc(ch.hair||''))}</div>
@@ -161,16 +177,16 @@ function vClassic(v,ch,R,ed){
    ${box('Historia del personaje',esc(ch.story||''),'txt story')}
    ${box('Objetivos y notas',esc(ch.lNotes||''),'txt tall')}${box('Tesoro y otros objetos',esc([...(ch.items||[]).filter(i=>i.note).map(i=>i.n+': '+i.note),ch.invNotes||''].filter(Boolean).join(' · ')),'txt tall')}
   </div>
- </div>
+ </div>`:''}
  ${isCaster?`<div class="cs-page cs-p3">
   <header class="cs-top">
    <div class="cs-namebox"><div class="cs-v cs-name">${esc(ch.cls||'')}</div><label>Clase lanzadora de conjuros</label></div>
    <div class="cs-info three">${f('Característica',R.castAb?AB_NAME[R.castAb]:'—')}${f('CD de salvación',R.spDC??'—')}${f('Bonificador de ataque',R.spAtk!=null?sgn(R.spAtk):'—')}</div>
   </header>
   <div class="cs-spg">
-   ${[0,1,2,3,4,5,6,7,8,9].map(l=>{ const list=l?(byLv[l]||[]):(ch.cantrips||[]); const tot=l?slotsFor(l):0; if(l>1&&!tot&&!list.length) return ''; return `<div class="cs-spl"><div class="cs-splh"><span class="cs-lv">${l}</span><span>${l?`Espacios ${tot}${tot?' · gastados '+usedFor(l):''}`:'Trucos'}</span></div>${list.map(n=>`<div class="cs-spi">${l?bub(true):''}<span>${esc(n)}</span></div>`).join('')}${Array.from({length:Math.max(0,(l?4:3)-list.length)},()=>`<div class="cs-spi blank">${l?bub(false):''}<span>&nbsp;</span></div>`).join('')}</div>`; }).join('')}
+   ${[0,1,2,3,4,5,6,7,8,9].map(l=>{ const list=l?(byLv[l]||[]):(ch.cantrips||[]); const tot=l?slotsFor(l):0; if(l>1&&!tot&&!list.length) return ''; return `<div class="cs-spl"><div class="cs-splh"><span class="cs-lv">${l}</span><span>${l?`Espacios ${tot}`:'Trucos'}</span>${l&&tot?`<span class="cs-pips">${Array.from({length:tot},(_,j)=>`<button class="tp-o ${j<usedFor(l)?'on':''}" ${R.pact?`data-pact="${j}"`:`data-slot="${l}:${j}"`} ${ed?'':'disabled'} aria-label="Espacio de nivel ${l} ${j<usedFor(l)?'gastado':'libre'}"></button>`).join('')}</span>`:''}</div>${list.map(n=>{ const sp=spellOf(n); return `<div class="cs-spi" ${sp.id?`data-entry="spell:${esc(sp.id)}"`:''}>${l?bub(true):''}<span>${esc(n)}</span>${sp.conc?'<small>C</small>':''}${sp.ritual?'<small>R</small>':''}</div>`; }).join('')}${Array.from({length:Math.max(0,(l?4:3)-list.length)},()=>`<div class="cs-spi blank">${l?bub(false):''}<span>&nbsp;</span></div>`).join('')}</div>`; }).join('')}
   </div>
  </div>`:''}
  </div></div>`;
- bindViewActions(v,ch,R,false);
+ bindViewActions(v,ch,R,ed);
 }
