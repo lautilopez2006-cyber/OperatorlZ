@@ -10,3 +10,4 @@ wrangler.jsonc
 wrangler.toml
 node_modules
 .wrangler
+CLAUDE.md

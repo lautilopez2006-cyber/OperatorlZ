@@ -1,0 +1,51 @@
+# OperatorlZ
+
+Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y como jugador: combate, personajes, PNJ, mapas por planos, compendio, manuales con OCR y campañas compartidas. La usa Lau, que es DM de una campaña y también juega con un druida (Ojos de Arroyo).
+
+## Idioma y tono
+- Toda la interfaz y los textos van en **español rioplatense** (voseo: "tocá", "podés", "elegí").
+- Los mensajes de commit también van en español y describen el cambio para una persona, no para un programador.
+- Hablale a Lau en español y sin jerga técnica innecesaria.
+
+## Cómo está armado
+- **No hay frameworks ni bundler.** Es JavaScript y CSS planos que `build.sh` concatena en `index.html`.
+- `src/*.js` se concatenan **en el orden de `build.sh`**, todos en el mismo ámbito global. El orden importa: muchos archivos posteriores **envuelven funciones anteriores** (por ejemplo `vFicha=function(){…}` en `sheet-views.js`, u `OCR.run` envuelto en `libid.js` y `wikiimp.js`). Antes de cambiar una función, buscá con grep si otro archivo la reemplaza o la envuelve.
+- Si agregás un archivo nuevo en `src/`, sumalo a `build.sh` en el lugar correcto. Los `.css` también se listan ahí: `style.css`, `fx.css`, `studio.css` y `ux.css`, en ese orden.
+- `index.html` es **generado**: no lo edites a mano. Después de tocar `src/`, ejecutá `./build.sh` y commiteá también el `index.html` regenerado.
+- `worker.js` es el servidor de Cloudflare Workers. Sirve los archivos estáticos y responde `/api/*` con un Durable Object SQLite (`OzDB`): cuentas, sesiones, sincronización, archivos (blobs y PDF por partes), campañas y fichas compartidas. La configuración está en `wrangler.jsonc`.
+- `vendor/` tiene pdf.js y Tesseract (OCR en español e inglés) servidos localmente.
+- `.assetsignore` excluye del sitio publicado lo que no es la app (`src/`, `worker.js`, etc.).
+
+## Mapa de `src/`
+| Archivo | Qué hay |
+|---|---|
+| `data.js`, `spells.js`, `items.js`, `catalog.js`, `spellext.js` | Datos de referencia (SRD 5.1/5.2, resúmenes propios en español), libros y conjuros de expansiones |
+| `core.js` | Utilidades (`$`, `$$`, `esc`, `uid`, `lsGet`/`lsSet`, `toast`, `modal`), `Store` (datos locales) e `IDB`; tiradas con `data-roll` |
+| `tasks.js` | `Tasks.set(id,{label,sub,done,total,pct,paused,pause,resume})` / `Tasks.end(id)`: barra de tareas en segundo plano (abajo a la izquierda) |
+| `cloud.js` | `Auth`, `Sync`, `Blobs` (subida y descarga de archivos por partes, con pausa) |
+| `shell.js` | Navegación, rutas y fichas de entradas (`data-entry`) |
+| `keep.js`, `views2.js` | Bestiario y lista de personajes |
+| `manuals.js`, `libid.js`, `wikiimp.js` | Manuales: PDF, OCR en segundo plano (`OCR`), identificación, zip de la biblioteca e importación a la wiki |
+| `maps.js`, `mapfx.js`, `studio*.js` | Mapas y Estudio de mapas (motor, texturas, objetos, generadores, interfaz) |
+| `players.js` | Campañas, sección de jugadores, `SKILLS`, `COINS` |
+| `rules.js`, `sheet.js`, `sheet-views.js` | Ficha de personaje: reglas (`charRules`, `applyDerived`), editor y las vistas **Editar / Jugar / Hoja** |
+| `fx.js` | Efectos visuales, dado 3D, rueda de mando, combate cinematográfico |
+| `ux.js` | Modos **DM / Jugador** (`getMode()`), menú, cuenta, ajustes y bienvenida |
+| `init.js` | Arranque |
+
+## Decisiones ya tomadas
+- **Modo jugador:** la ficha abre en la vista **Hoja**, que sigue la plantilla clásica de una página de D&D 5e (clases `tp-*` en `sheet-views.js` y `ux.css`). Respetá esa disposición. Es interactiva: PG, descansos, salvaciones de muerte, inspiración y espacios de conjuro.
+- **Celular primero:** todo tiene que verse y usarse bien a 390 px de ancho, sin scroll horizontal y con áreas táctiles de al menos 34 px. En celular hay una barra de pestañas fija abajo y el botón de dados (`.fab`) abajo a la derecha: no taparlos.
+- Las tareas largas (OCR, subidas, descargas, zip) se informan en la barra de `Tasks` y, si se puede, son pausables.
+- Sin cuenta, todo se guarda en el navegador (localStorage e IndexedDB). Con cuenta, se sincroniza.
+- No uses logos ni arte con marca registrada (por ejemplo, el logo de D&D).
+
+## Probar
+- Con un servidor estático (`python3 -m http.server`) anda casi todo menos `/api`. Para probar con cuentas y sincronización, usá `npx wrangler dev`.
+- Revisá los cambios visuales en celular (390×844) y en escritorio (1280 px) antes de dar algo por terminado.
+- Para verificar que no haya errores de sintaxis después de compilar:
+  `node -e "const h=require('fs').readFileSync('index.html','utf8');new Function(h.match(/<script>([\s\S]*)<\/script><\/body>/)[1])"`
+
+## Publicar
+- La web está en https://operatorlz.lautilopez2006.workers.dev (Cloudflare Workers). El repo es `lautilopez2006-cyber/OperatorlZ`.
+- Hacé commit y push solo cuando Lau lo pida o lo confirme.
