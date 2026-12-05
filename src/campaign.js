@@ -5,7 +5,7 @@ I.eye=ic('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx
 I.eyeOff=ic('<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>');
 I.file=ic('<path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5"/>');
 const CI_KINDS={npc:['PNJ','mask'],map:['Mapa','map'],pdf:['PDF','book'],file:['Archivo','file'],link:['Enlace','link'],note:['Nota','edit']};
-const NPC_PUBLIC=['name','species','role','att','location','faction','appearance','personality','quirk'];
+const NPC_PUBLIC=['name','species','role','att','location','faction','appearance','personality','quirk','img'];
 const isImg=it=>/^image\//.test(it.mime||'')||it.kind==='map';
 const fmtMB=n=>n>=1048576?(n/1048576).toFixed(1).replace('.',',')+' MB':Math.max(1,Math.round(n/1024))+' KB';
 
@@ -39,7 +39,7 @@ const CampShare={
  async open(camp,it){
   if(it.kind==='link'){ window.open(it.url,'_blank','noopener'); return; }
   if(it.kind==='note'){ modal({title:it.title||'Nota',body:`<div style="white-space:pre-wrap;line-height:1.5">${esc(it.text||'')}</div>`}); return; }
-  if(it.kind==='npc'){ const n=it.npc||{}; modal({title:n.name||it.title,body:`<div class="muted" style="margin-bottom:8px">${esc([n.species,n.role].filter(Boolean).join(' · '))}${n.att?` · <span class="att ${esc(n.att)}">${esc(n.att)}</span>`:''}</div>
+  if(it.kind==='npc'){ const n=it.npc||{}; modal({title:n.name||it.title,body:`${safeImg(n.img)?`<img src="${esc(safeImg(n.img))}" alt="" class="npc-big" referrerpolicy="no-referrer">`:''}<div class="muted" style="margin-bottom:8px">${esc([n.species,n.role].filter(Boolean).join(' · '))}${n.att?` · <span class="att ${esc(n.att)}">${esc(n.att)}</span>`:''}</div>
    ${[['location','Lugar'],['faction','Facción'],['appearance','Apariencia'],['personality','Personalidad'],['quirk','Manía o voz']].filter(([k])=>n[k]).map(([k,t])=>`<div class="tr"><b>${t}</b><div>${esc(n[k])}</div></div>`).join('')||'<p class="muted">Sin más datos.</p>'}`}); return; }
   if(it.kind==='pdf'&&camp&&Auth.camp(camp)?.role==='dm'&&it.man&&Store.get('manuals',it.man)){ LB.open=it.man; LB.page=0; go('biblioteca'); return; }
   try{ const b=await this.fetchBlob(camp,it), url=URL.createObjectURL(b);

@@ -28,7 +28,7 @@ function statblock(m,compact){
  return `<div class="sb">
   <div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><div style="min-width:0"><h2>${esc(m.name)}</h2><div class="ty">${esc(m.size)} ${esc((m.type||'').toLowerCase())}, ${esc((m.align||'').toLowerCase())}${m.en?` · <span class="muted">${esc(m.en)}</span>`:''}</div></div>
   <div class="row" style="gap:6px;flex-wrap:nowrap">${m.source==='SRD'?(m._mod?'<span class="tag mod">Modificado</span>':'<span class="tag">SRD</span>'):'<span class="tag hb">Homebrew</span>'}</div></div>
-  <div class="kv"><span><b>CA</b> ${esc(m.ac)}${m.acNote?` (${esc(m.acNote)})`:''}</span><span><b>PG</b> ${esc(m.hp)}${m.hpDice?` (<span class="roll" data-roll="${esc(m.hpDice)}" data-label="PG ${esc(m.name)}">${esc(m.hpDice)}</span>)`:''}</span><span><b>Velocidad</b> ${esc(m.speed)}</span></div>
+  ${safeImg(m.img)?`<img class="sb-img" src="${esc(safeImg(m.img))}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<div class="kv"><span><b>CA</b> ${esc(m.ac)}${m.acNote?` (${esc(m.acNote)})`:''}</span><span><b>PG</b> ${esc(m.hp)}${m.hpDice?` (<span class="roll" data-roll="${esc(m.hpDice)}" data-label="PG ${esc(m.name)}">${esc(m.hpDice)}</span>)`:''}</span><span><b>Velocidad</b> ${esc(m.speed)}</span></div>
   <div class="abil">${ab.map((a,i)=>`<div data-roll="1d20${fm(mod(m[a])).replace('−','-')}" data-label="Prueba de ${lab[i]}" title="Tirar prueba de ${lab[i]}"><small>${lab[i]}</small><b>${m[a]}</b> <i>${fm(mod(m[a]))}</i></div>`).join('')}</div>
   <div class="kv" style="flex-direction:column;gap:2px">${kv('Salvaciones',m.saves)}${kv('Habilidades',m.skills)}${kv('Vulnerabilidades',m.vuln)}${kv('Resistencias',m.res)}${kv('Inmunidades al daño',m.imm)}${kv('Inmunidades a estados',m.condImm)}${kv('Sentidos',m.senses)}${kv('Idiomas',m.lang)}<span><b>Desafío</b> ${esc(m.cr)} (${(CR_XP[m.cr]||0).toLocaleString('es')} PX) · <b>Bonif. competencia</b> +${profByCR(m.cr)}</span></div>
   ${sec('Rasgos',m.traits)}${sec('Acciones',m.actions)}${sec('Acciones adicionales',m.bonus)}${sec('Reacciones',m.reactions)}${sec('Acciones legendarias',m.legendary)}
@@ -46,7 +46,7 @@ function vBestiario(v){
   <select class="sel" id="bmax" style="width:auto" aria-label="VD máximo"><option value="">VD hasta</option>${crs.map(c=>`<option ${c===BS.crMax?'selected':''}>${c}</option>`).join('')}</select>
   <div class="row" style="gap:6px">${[['todos','Todos'],['srd','Oficiales'],['homebrew','Homebrew'],['mod','Modificados']].map(([k,t])=>`<span class="chip ${BS.src===k?'on':''}" data-src="${k}">${t}</span>`).join('')}</div>
   <div class="grow" style="flex:1"></div>
-  <button class="btn pri" id="bnew">${I.plus} Crear homebrew</button>
+  <button class="btn" id="bimp" title="Importar de Homebrewery">${I.download||''} Importar<span class="hide-m"> de Homebrewery</span></button><button class="btn pri" id="bnew">${I.plus} Crear homebrew</button>
  </div>
  <div class="split"><div><div class="row" style="justify-content:space-between;margin-bottom:6px"><small class="muted" id="bcount"></small><select class="sel" id="bsort" style="width:auto;padding:4px 8px;font-size:.85rem" aria-label="Ordenar"><option value="nombre">Por nombre</option><option value="vd" ${BS.sort==='vd'?'selected':''}>Por VD</option></select></div><div class="list" id="blist"></div></div><div id="bdetail"></div></div>`;
  const list=()=>{ const l=filteredMonsters(); if(!BS.sel||!l.find(m=>m.id===BS.sel)) BS.sel=l[0]?.id||null;
@@ -70,7 +70,7 @@ function vBestiario(v){
  $('#bsort').onchange=e=>{BS.sort=e.target.value;list()};
  $$('[data-src]',v).forEach(c=>c.onclick=()=>{BS.src=c.dataset.src;$$('[data-src]',v).forEach(x=>x.classList.toggle('on',x===c));list()});
  $('#blist').onclick=e=>{ const li=e.target.closest('[data-id]'); if(!li) return; BS.sel=li.dataset.id; $$('#blist .li').forEach(x=>x.classList.toggle('on',x===li)); detail(); if(innerWidth<900) $('#bdetail').scrollIntoView({behavior:'smooth'}); };
- $('#bnew').onclick=()=>editMonster(null);
+ $('#bnew').onclick=()=>editMonster(null); $('#bimp').onclick=()=>hbwImport('mon');
  list();
 }
 function editMonster(m){
@@ -83,12 +83,13 @@ function editMonster(m){
   <div class="grid3">${fld('PG','hp',m.hp,'number')}${fld('Dados de golpe','hpDice',m.hpDice)}${fld('Etiquetas (coma)','tags',(m.tags||[]).join(', '))}</div>
   <div class="grid6">${['str','dex','con','int','wis','cha'].map((a,i)=>fld(['FUE','DES','CON','INT','SAB','CAR'][i],a,m[a],'number','min="1" max="30"')).join('')}</div>
   <div class="grid2">${fld('Salvaciones','saves',m.saves)}${fld('Habilidades','skills',m.skills)}${fld('Vulnerabilidades','vuln',m.vuln)}${fld('Resistencias','res',m.res)}${fld('Inmunidades al daño','imm',m.imm)}${fld('Inmunidades a estados','condImm',m.condImm)}${fld('Sentidos','senses',m.senses)}${fld('Idiomas','lang',m.lang)}</div>
-  <p class="muted" style="margin:0;font-size:.85rem">Una entrada por línea con el formato <span class="mono">Nombre: descripción</span>. Escribe "+5 al impacto" y "2d6+3" para que sean tiradas clicables.</p>
+  <div class="row" style="align-items:center"><p class="muted" style="margin:0;font-size:.85rem;flex:1;min-width:200px">Una entrada por línea con el formato <span class="mono">Nombre: descripción</span>. Escribí "+5 al impacto" y "2d6+3" para que sean tiradas clicables.</p><button type="button" class="btn sm pri" data-cf>${I.plus} Rasgo de combate</button></div>
   ${area('Rasgos','traits',lines(m.traits),4)}${area('Acciones','actions',lines(m.actions),5)}
   <div class="grid2">${area('Acciones adicionales','bonus',lines(m.bonus),3)}${area('Reacciones','reactions',lines(m.reactions),3)}</div>
   ${area('Acciones legendarias','legendary',lines(m.legendary),3)}${area('Notas del DM','notes',m.notes||'',3)}`,
   foot:`<button class="btn" data-c>Cancelar</button><button class="btn pri" data-s>${I.save} Guardar</button>`});
  $('[data-c]',md.el).onclick=md.close;
+ $('[data-cf]',md.el).onclick=()=>cfPicker(f=>{ const ta=$('[name="'+f.sec+'"]',md.el)||$('[name=traits]',md.el); ta.value=(ta.value.trim()?ta.value.replace(/\s+$/,'')+'\n':'')+f.name+(f.desc?': '+f.desc:''); ta.scrollIntoView({block:'center',behavior:'smooth'}); ta.classList.add('flash'); setTimeout(()=>ta.classList.remove('flash'),900); toast(`${f.name} agregado a ${CF_SEC[f.sec]||'Rasgos'}.`); });
  $('[data-s]',md.el).onclick=()=>{ const f=vals(md.el); if(!f.name.trim()){ $('#f-name',md.el).focus(); toast('Ponle un nombre a la criatura.','bad'); return; }
   for(const k of ['traits','actions','bonus','reactions','legendary']) f[k]=f[k].split('\n').map(s=>s.trim()).filter(Boolean);
   f.tags=f.tags.split(',').map(s=>s.trim()).filter(Boolean);
@@ -159,7 +160,10 @@ function vCombate(v){
   else if(a==='rmcond'){ x.conds.splice(Number(b.dataset.i),1); rer(); }
   else if(a==='conc'){ x.conc=!x.conc; clog(`${x.name} ${x.conc?'se concentra':'deja la concentración'}`); rer(); }
   else if(a==='del'){ const curId=cur?.id; c.list=c.list.filter(k=>k!==x); c.turn=Math.max(0,c.list.findIndex(k=>k.id===curId)); rer(); }
-  else if(a==='sb'){ const m=allMonsters().find(mm=>mm.id===(x.tpl||x.ref)); if(m) modal({title:m.name,wide:true,body:statblock(m,true)}); else if(x.kind==='pj'){ const p=Store.get('characters',x.ref); if(p) editPC(p);} }
+  else if(a==='sb'){ let m=allMonsters().find(mm=>mm.id===(x.tpl||x.ref)); const np=x.kind==='pnj'&&Store.get('npcs',x.ref);
+   if(np&&(np.cfeats||[]).length){ m=clone(m||{name:np.name,size:'',type:'PNJ',align:'',ac:x.ac,hp:x.max,speed:'',str:10,dex:10,con:10,int:10,wis:10,cha:10,cr:'0',source:'Homebrew'}); for(const f of np.cfeats) (m[f.sec]=m[f.sec]||[]).push(f.name+(f.desc?': '+f.desc:'')); }
+   if(np&&np.img&&m){ m=Object.assign({},m,{img:np.img,name:np.name}); }
+   if(m) modal({title:m.name,wide:true,body:statblock(m,true)}); else if(x.kind==='pj'){ const p=Store.get('characters',x.ref); if(p) editPC(p);} }
   else if(a==='ds'){ x.ds=x.ds||{s:0,f:0}; const k=b.dataset.k; x.ds[k]=(x.ds[k]+1)%4; if(x.ds.s>=3) clog(`${x.name} se estabiliza`); if(x.ds.f>=3) clog(`${x.name} muere`); rer(); }
  });
 }
@@ -171,7 +175,7 @@ function cRow(x,isCur){
   <div style="min-width:0"><div class="nm"><a href="#" data-a="sb" style="color:inherit;text-decoration:none" title="Ver ficha">${esc(x.name)}</a></div><div class="kd muted">${kind}${x.cr?` · VD ${esc(x.cr)}`:''}${x.dex?` · Des ${fm(x.dex)}`:''}</div></div>
   <div class="ac">${x.ac}<small>CA</small></div>
   <div class="hpw"><div class="nums">${x.hp}<span class="muted">/${x.max}</span>${x.tmp?` <span style="color:var(--info)">+${x.tmp}</span>`:''}</div><div class="hpbar"><i style="width:${pct}%;background:${col}"></i></div>
-   <div class="row"><input class="inp mono" name="amt" type="number" min="0" placeholder="0" aria-label="Cantidad"><button class="btn sm icon danger" data-a="dmg" title="Daño" aria-label="Aplicar daño">−</button><button class="btn sm icon" data-a="heal" title="Curar" aria-label="Curar">+</button><button class="btn sm icon" data-a="tmp" title="PG temporales" aria-label="PG temporales">T</button></div></div>
+   <div class="row"><input class="inp mono" name="amt" type="number" inputmode="numeric" min="0" placeholder="PG" aria-label="Cantidad de PG"><button class="btn sm danger" data-a="dmg" title="Aplicar daño">Daño</button><button class="btn sm" data-a="heal" title="Curar">Curar</button><button class="btn sm" data-a="tmp" title="PG temporales">Temp</button></div></div>
   <div class="conds">${x.conc?'<span class="cchip conc" data-a="conc" title="Quitar concentración">Concentración</span>':''}${(x.conds||[]).map((k,i)=>`<span class="cchip" data-a="rmcond" data-i="${i}" title="Quitar">${esc(k.n)}${k.r?` · ${k.r}`:''} ×</span>`).join('')}
    ${x.kind==='pj'&&x.hp<=0?`<span class="cchip" data-a="ds" data-k="s" style="background:color-mix(in srgb,var(--ok) 20%,transparent);color:#bfe9c9">Éxitos ${'●'.repeat(x.ds?.s||0)}${'○'.repeat(3-(x.ds?.s||0))}</span><span class="cchip" data-a="ds" data-k="f" style="background:color-mix(in srgb,var(--bad) 20%,transparent);color:#f5b9b1">Fallos ${'●'.repeat(x.ds?.f||0)}${'○'.repeat(3-(x.ds?.f||0))}</span>`:''}</div>
   <div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm" data-a="cond">${I.plus} Estado</button><button class="btn sm icon" data-a="conc" title="Concentración" aria-label="Concentración">${I.flame}</button><button class="btn sm icon danger" data-a="del" title="Quitar" aria-label="Quitar del combate">${I.x}</button></div>

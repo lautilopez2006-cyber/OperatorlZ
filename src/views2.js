@@ -51,10 +51,10 @@ function vPNJ(v){
  v.innerHTML=`<div class="toolbar"><div class="search">${I.search}<input class="inp" id="nq" placeholder="Buscar PNJ, rol, facción…" value="${esc(NS.q)}" aria-label="Buscar PNJ"></div>
   <div class="row" style="gap:6px">${[['','Todos'],['aliado','Aliados'],['neutral','Neutrales'],['hostil','Hostiles']].map(([k,t])=>`<span class="chip ${NS.att===k?'on':''}" data-att="${k}">${t}</span>`).join('')}</div>
   ${locs.length?`<select class="sel" id="nloc" style="width:auto" aria-label="Lugar"><option value="">Todos los lugares</option>${locs.map(l=>`<option ${l===NS.loc?'selected':''}>${esc(l)}</option>`).join('')}</select>`:''}
-  <div style="flex:1"></div><button class="btn" id="nrand">${I.sparkle} PNJ al azar</button><button class="btn pri" id="nnew">${I.plus} Nuevo PNJ</button></div><div id="ngrid"></div>`;
+  <div style="flex:1"></div><button class="btn" id="nimp" title="Importar de Homebrewery">${I.download||''} Importar<span class="hide-m"> de Homebrewery</span></button><button class="btn" id="nrand">${I.sparkle} PNJ al azar</button><button class="btn pri" id="nnew">${I.plus} Nuevo PNJ</button></div><div id="ngrid"></div>`;
  const draw=()=>{ const q=norm(NS.q); const l=all.filter(n=>(!NS.att||n.att===NS.att)&&(!NS.loc||n.location===NS.loc)&&(!q||norm([n.name,n.role,n.faction,n.location,n.species].join(' ')).includes(q))).sort((a,b)=>(b.fav-a.fav)||(a.name||'').localeCompare(b.name||''));
-  $('#ngrid').innerHTML=l.length?`<div class="cards">${l.map((n,i)=>`<div class="card" style="--i:${i}" data-id="${n.id}">
-   <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><div class="h3" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${n.fav?'<span style="color:var(--acc)">★</span> ':''}${esc(n.name)}</div><span class="att ${n.att||'neutral'}">${esc(n.att||'neutral')}</span></div>
+  $('#ngrid').innerHTML=l.length?`<div class="cards">${l.map((n,i)=>`<div class="card npc-card" style="--i:${i}" data-id="${n.id}">
+   <div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:flex-start">${safeImg(n.img)?`<img class="npc-th" src="${esc(safeImg(n.img))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<div class="h3" style="min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${n.fav?'<span style="color:var(--acc)">★</span> ':''}${esc(n.name)}</div><span class="att ${n.att||'neutral'}">${esc(n.att||'neutral')}</span></div>
    <div class="muted" style="font-size:.86rem">${esc([n.species,n.role].filter(Boolean).join(' · '))}</div>
    ${n.location||n.faction?`<div style="font-size:.82rem;margin-top:6px">${n.location?`${I.pin.replace('<svg','<svg width="13" height="13" style="vertical-align:-2px"')} ${esc(n.location)}`:''}${n.faction?` · ${esc(n.faction)}`:''}</div>`:''}
    ${n.quirk?`<p style="margin:8px 0 0;font-size:.88rem;font-style:italic;color:var(--ink2)">“${esc(n.quirk)}”</p>`:''}</div>`).join('')}</div>`
@@ -63,20 +63,31 @@ function vPNJ(v){
  $$('[data-att]',v).forEach(c=>c.onclick=()=>{NS.att=c.dataset.att;$$('[data-att]',v).forEach(x=>x.classList.toggle('on',x===c));draw()});
  $('#nloc')?.addEventListener('change',e=>{NS.loc=e.target.value;draw()});
  $('#ngrid').onclick=e=>{ const c=e.target.closest('[data-id]'); if(c) editNPC(Store.get('npcs',c.dataset.id)); };
- $('#nnew').onclick=()=>editNPC(null); $('#nrand').onclick=()=>editNPC(randomNPC());
+ $('#nnew').onclick=()=>editNPC(null); $('#nrand').onclick=()=>editNPC(randomNPC()); $('#nimp').onclick=()=>hbwImport('npc');
  draw();
 }
 function editNPC(n){
  const isNew=!n||n._new; n=n?clone(n):{id:uid(),name:'',species:'',role:'',att:'neutral',location:'',faction:'',appearance:'',personality:'',quirk:'',motive:'',secret:'',notes:'',template:'',fav:false}; delete n._new;
  const mons=allMonsters().sort((a,b)=>a.name.localeCompare(b.name));
  const md=modal({title:isNew?'Nuevo PNJ':n.name,wide:true,body:`
+  <div class="npc-imgrow"><div class="npc-pic" id="npcPic"></div><div class="row" style="gap:6px"><button type="button" class="btn sm" data-img="up">${I.camera||I.plus} Subir imagen</button><button type="button" class="btn sm ghost" data-img="url">${I.link||''} Pegar enlace</button><button type="button" class="btn sm ghost" data-img="del" id="npcImgDel">${I.trash} Quitar</button></div></div>
   <div class="grid3">${fld('Nombre','name',n.name)}${fld('Especie','species',n.species)}${fld('Rol u ocupación','role',n.role)}</div>
   <div class="grid3">${sel('Actitud','att',n.att,[['aliado','Aliado'],['neutral','Neutral'],['hostil','Hostil']])}${fld('Lugar','location',n.location,'text','list="nlocs"')}${fld('Facción','faction',n.faction)}</div>
   <datalist id="nlocs">${[...new Set([...Store.list('npcs').map(x=>x.location),...Store.list('maps').flatMap(m=>[...(m.markers||[]),...(m.pins||[])].map(k=>k.name))].filter(Boolean))].map(l=>`<option value="${esc(l)}">`).join('')}</datalist>
   <div class="grid2">${area('Apariencia','appearance',n.appearance,2)}${area('Personalidad','personality',n.personality,2)}${area('Manía o voz','quirk',n.quirk,2)}${area('Motivación','motive',n.motive,2)}</div>
   ${area('Secreto (solo para el DM)','secret',n.secret,2)}${area('Notas','notes',n.notes,3)}
+  <div class="trbox"><div class="row" style="justify-content:space-between"><div class="eyebrow">Rasgos de combate propios</div><button type="button" class="btn sm" data-cfadd>${I.plus} Agregar</button></div><div id="npcCf"></div></div>
   <div class="grid2">${sel('Estadísticas en combate','template',n.template,[['','Sin estadísticas'],...mons.map(m=>[m.id,`${m.name} (VD ${m.cr})`])])}<label class="f"><span>Favorito</span><label class="chip" style="cursor:pointer;width:max-content"><input type="checkbox" name="fav" ${n.fav?'checked':''}> Fijar arriba</label></label></div>`,
   foot:`${isNew?'':`<button class="btn danger" data-del>${I.trash}</button>`}<button class="btn" data-rr>${I.sparkle} Rehacer rasgos</button><div style="flex:1"></div>${isNew?'':`<button class="btn" data-cb>${I.swords} Al combate</button>`}<button class="btn pri" data-s>${I.save} Guardar</button>`});
+ const pic=()=>{ const u=safeImg(n.img); $('#npcPic',md.el).innerHTML=u?`<img src="${esc(u)}" alt="Imagen de ${esc(n.name||'PNJ')}" referrerpolicy="no-referrer">`:`<span>${I.user||'?'}</span>`; $('#npcImgDel',md.el).hidden=!u; };
+ const cfs=()=>{ $('#npcCf',md.el).innerHTML=(n.cfeats||[]).map((f,i)=>`<div class="tr"><b>${esc(f.name)}</b> <small class="src">${esc(CF_SEC[f.sec]||'Rasgo')}</small> <button type="button" class="btn ghost icon sm" data-cfdel="${i}" aria-label="Quitar ${esc(f.name)}" style="float:right">${I.x}</button><div>${rollify(f.desc||'')}</div></div>`).join('')||'<p class="muted" style="margin:4px 0 0;font-size:.86rem">Se suman a sus estadísticas cuando lo abrís en el combate.</p>'; };
+ pic(); cfs();
+ md.el.addEventListener('click',e=>{ const b=e.target.closest('[data-img],[data-cfadd],[data-cfdel]'); if(!b) return; const d=b.dataset;
+  if(d.img==='up') pickImage(u=>{ n.img=u; pic(); });
+  else if(d.img==='url'){ const u=prompt('Pegá el enlace de la imagen (https://…)',n.img&&!n.img.startsWith('data:')?n.img:''); if(u==null) return; if(u.trim()&&!safeImg(u.trim())){ toast('Ese enlace no es una imagen válida.','bad'); return; } n.img=u.trim(); pic(); }
+  else if(d.img==='del'){ n.img=''; pic(); }
+  else if(d.cfadd!==undefined) cfPicker(f=>{ n.cfeats=[...(n.cfeats||[]),f]; cfs(); });
+  else if(d.cfdel!==undefined){ n.cfeats=(n.cfeats||[]).filter((x,i)=>i!==Number(d.cfdel)); cfs(); } });
  $('[data-rr]',md.el).onclick=()=>{ const r=randomNPC(); for(const k of ['personality','quirk','motive','secret']) $('#f-'+k,md.el).value=r[k]; if(!$('#f-name',md.el).value) { $('#f-name',md.el).value=r.name; $('#f-species',md.el).value=r.species; } };
  $('[data-del]',md.el)?.addEventListener('click',()=>confirmBox(`¿Eliminar a ${n.name}?`,()=>{ Store.del('npcs',n.id); md.close(); render(true); }));
  const save=()=>{ Object.assign(n,vals(md.el)); if(!n.name.trim()) n.name='PNJ sin nombre'; Store.put('npcs',n); };

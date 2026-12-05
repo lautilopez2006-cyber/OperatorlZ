@@ -78,7 +78,7 @@ const PLANES=[
 const planeById=id=>PLANES.find(p=>p.id===id)||PLANES[0];
 
 /* ===== Almacenamiento: db compartido en la nube con respaldo local ===== */
-const COLS=['monsters','characters','npcs','maps','manuals','feats','sessions'];
+const COLS=['monsters','characters','npcs','maps','manuals','feats','sessions','homebrew'];
 const Store={
  mode:'local',db:null,assets:null,downloads:null,data:{},docs:{},pending:new Set(),subs:new Set(),firstCloud:{},
  init(){

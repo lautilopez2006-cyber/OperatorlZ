@@ -261,7 +261,7 @@ const WS={};
 function wikiList(v,cfg){
  const st=WS[cfg.key]=WS[cfg.key]||{q:'',f:{}};
  const all=cfg.items(); const nFull=all.filter(x=>x.full!==false).length;
- v.innerHTML=`<div class="wrap"><div class="wl-head" style="--i:0"><div class="grow"><span class="eyebrow">${cfg.eyebrow}</span><h2 class="h1">${cfg.title}</h2><p class="muted" style="margin:6px 0 0">${nFull} con ficha completa · ${all.length-nFull} en el índice de manuales y expansiones</p></div>${cfg.create?`<button class="btn pri" id="wcreate">${I.plus} ${cfg.create.label}</button>`:''}</div>
+ v.innerHTML=`<div class="wrap"><div class="wl-head" style="--i:0"><div class="grow"><span class="eyebrow">${cfg.eyebrow}</span><h2 class="h1">${cfg.title}</h2><p class="muted" style="margin:6px 0 0">${nFull} con ficha completa · ${all.length-nFull} en el índice de manuales y expansiones</p></div>${(cfg.extra||[]).map((x,i)=>`<button class="btn" data-wx="${i}" title="Importar de Homebrewery">${x.icon||''} ${x.label}</button>`).join('')}${cfg.create?`<button class="btn pri" id="wcreate">${I.plus} ${cfg.create.label}</button>`:''}</div>
   <div class="panel" style="--i:1;padding:14px"><div class="row"><div class="search">${I.search}<input class="inp" id="wq" placeholder="Filtrar ${cfg.title.toLowerCase()}…" value="${esc(st.q)}" aria-label="Filtrar"></div>
   <div class="filters">${cfg.filters.map(f=>`<select class="sel" data-f="${f.id}" aria-label="${esc(f.label)}"><option value="">${esc(f.label)}</option>${f.opts().map(o=>{const [val,t]=Array.isArray(o)?o:[o,o];return `<option value="${esc(val)}" ${String(st.f[f.id]??'')===String(val)?'selected':''}>${esc(t)}</option>`}).join('')}</select>`).join('')}
   <span class="chip ${st.f.full?'on':''}" id="wfull">Solo ficha completa</span><span class="chip" id="wclear">Limpiar</span></div></div></div>
@@ -277,12 +277,12 @@ function wikiList(v,cfg){
  $$('[data-f]',v).forEach(s=>s.onchange=()=>{ st.f[s.dataset.f]=s.value; draw(); });
  $('#wfull').onclick=e=>{ st.f.full=!st.f.full; e.target.classList.toggle('on',st.f.full); draw(); };
  $('#wclear').onclick=()=>{ WS[cfg.key]={q:'',f:{}}; render(true); };
- if(cfg.create) $('#wcreate').onclick=cfg.create.fn;
+ if(cfg.create) $('#wcreate').onclick=cfg.create.fn; $$('[data-wx]',v).forEach(b=>b.onclick=()=>cfg.extra[+b.dataset.wx].fn());
  draw();
 }
 const SRC_OPTS=list=>()=>[...new Set(list().map(x=>x.source))].map(s=>[s,s==='SRD'?'SRD 5.1':bookName(s)]);
 function vMonstruos(v){ viewDeps=['monsters'];
- wikiList(v,{key:'bestiario',kind:'monster',eyebrow:'Wiki',title:'Monstruos',items:allMonsterEntries,create:{label:'Crear homebrew',fn:()=>editMonster(null)},
+ wikiList(v,{key:'bestiario',kind:'monster',eyebrow:'Wiki',title:'Monstruos',items:allMonsterEntries,create:{label:'Crear homebrew',fn:()=>editMonster(null)},extra:[{label:'Importar<span class="hide-m"> de Homebrewery</span>',icon:I.download||'',fn:()=>hbwImport('mon')}],
   text:x=>x.type+' '+(x.tags||[]).join(' '),
   filters:[{id:'type',label:'Tipo',opts:()=>[...new Set(allMonsterEntries().map(x=>(x.type||'').split('(')[0].trim()))].sort(),test:(x,v)=>(x.type||'').startsWith(v)},
    {id:'cr',label:'Desafío',opts:()=>[['0-1','VD 0 a 1'],['2-4','VD 2 a 4'],['5-10','VD 5 a 10'],['11-16','VD 11 a 16'],['17-30','VD 17+']],test:(x,v)=>{const [a,b]=v.split('-').map(Number);const n=crNum(x.cr);return n>=a&&n<=b;}},

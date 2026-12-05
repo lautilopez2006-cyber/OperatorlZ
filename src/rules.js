@@ -135,7 +135,7 @@ const BLOOD_HUNTER={id:'cazador',name:'Cazador de sangre',en:'Blood Hunter',hd:1
  subs:['Orden del Cazafantasmas','Orden del Licántropo','Orden del Mutante','Orden del Alma Profana'],
  feats:[[1,'Perdición del cazador','Ventaja en Supervivencia para rastrear feéricos, infernales y no muertos, y en Inteligencia para recordar datos sobre ellos.'],[1,'Maldición de sangre','Conocés una maldición de sangre (2 a nv 6, 3 a nv 10, 4 a nv 14, 5 a nv 18). La usás una vez por descanso (2 a nv 6, 3 a nv 13, 4 a nv 17); amplificarla te cuesta PG.'],[2,'Estilo de combate','Elegí un estilo de combate.'],[2,'Rito carmesí','Acción adicional: tu arma hace +1d4 de daño elemental (1d6 a nv 5, 1d8 a nv 11, 1d10 a nv 17). Activarlo cuesta un dado de golpe en PG.'],[3,'Orden de cazadores','Elige subclase.'],[4,'Mejora de característica','También a niveles 8, 12, 16 y 19.'],[5,'Ataque extra','Atacás dos veces con la acción de Atacar.'],[6,'Marca de castigo','Al dañar con una maldición, marcás a la criatura: recibe daño psíquico si te ataca y sabés dónde está.'],[7,'Psicometría siniestra','Ventaja en Inteligencia para saber el pasado oscuro de un objeto o lugar.'],[9,'Aumento oscuro','Sumás tu mod. de Inteligencia a salvaciones de Fuerza, Destreza y Constitución, y +1,5 m de velocidad.'],[11,'Marca de anclaje','La marca impide teletransportarse y daña al intentarlo.'],[14,'Alma endurecida','Ventaja contra asustado y hechizado.'],[18,'Maestría sanguínea','Volvés a tirar un dado de maldición o de rito por turno y recuperás un uso al hacer un crítico.'],[20,'Rasgo final de orden','Según tu orden.']]};
 const SHEET_CLASSES=[...CLASSES,ARTIFICER,BLOOD_HUNTER];
-const classByName=n=>SHEET_CLASSES.find(k=>k.name===n);
+const classByName=n=>SHEET_CLASSES.find(k=>k.name===n)||(n&&typeof hbClass==='function'?hbClass(n):undefined);
 /* ---- Reglas por clase ---- */
 const FULL_SLOTS=[[2],[3],[4,2],[4,3],[4,3,2],[4,3,3],[4,3,3,1],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,2],[4,3,3,3,2,1],[4,3,3,3,2,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1],[4,3,3,3,2,1,1,1,1],[4,3,3,3,3,1,1,1,1],[4,3,3,3,3,2,1,1,1],[4,3,3,3,3,2,2,1,1]];
 const HALF_SLOTS=[[2],[2],[3],[3],[4,2],[4,2],[4,3],[4,3],[4,3,2],[4,3,2],[4,3,3],[4,3,3],[4,3,3,1],[4,3,3,1],[4,3,3,2],[4,3,3,2],[4,3,3,3,1],[4,3,3,3,1],[4,3,3,3,2],[4,3,3,3,2]];
@@ -275,7 +275,9 @@ const SPECIES_BOOK=[
  ['Manual del jugador 2014',['Semielfo','Semiorco']],
  ['Plane Shift (suplementos gratuitos)',['Aetherborn','Aven','Khenra','Kor','Tritón de Ixalan','Naga','Sirena','Vampiro de Ixalan']]
 ];
-function speciesRule(name){ if(!name) return null; const n=SPECIES_ALIAS[name]||name; if(SPECIES_RULES[n]) return Object.assign({name:n},SPECIES_RULES[n]); const k=Object.keys(SPECIES_RULES).find(x=>norm(x)===norm(n)); return k?Object.assign({name:k},SPECIES_RULES[k]):null; }
+function speciesRule(name){ if(!name) return null; const n=SPECIES_ALIAS[name]||name; let r=null; if(SPECIES_RULES[n]) r=Object.assign({name:n},SPECIES_RULES[n]); else { const k=Object.keys(SPECIES_RULES).find(x=>norm(x)===norm(n)); if(k) r=Object.assign({name:k},SPECIES_RULES[k]); }
+ if(!r&&typeof hbSpeciesRule==='function') r=hbSpeciesRule(name);
+ return r&&typeof hbAddLineages==='function'?hbAddLineages(r):r; }
 function speciesTraits(name){ const r=speciesRule(name); if(r&&r.traits) return r.traits; const s=SPECIES.find(x=>x.name===(r?r.name:name)||norm(x.name)===norm(name)); if(s) return s.traits||[]; const imp=(typeof allSpecies==='function'?allSpecies():[]).find(x=>norm(x.name)===norm(name)); return imp&&imp.traits?imp.traits:[]; }
 function speciesNames(){ const inBook=new Set(SPECIES_BOOK.flatMap(b=>b[1])), canon=n=>SPECIES_ALIAS[n]||n;
  const extra=(typeof allSpecies==='function'?allSpecies():[]).map(s=>canon(s.name)).filter(n=>!inBook.has(n)&&!Object.keys(SPECIES_RULES).some(k=>norm(k)===norm(n)));
@@ -286,7 +288,7 @@ function speciesOptions(cur,first){ const sn=speciesNames(), o=(v,t)=>`<option v
  const known=!cur||sn.all.includes(cur);
  return o('',first||'Elegí una especie')+sn.groups.map(([b,l])=>`<optgroup label="${esc(b)}">${l.map(n=>o(n)).join('')}</optgroup>`).join('')
   +(sn.other.length?`<optgroup label="Tus manuales">${sn.other.map(n=>o(n)).join('')}</optgroup>`:'')
-  +`<optgroup label="Homebrew">${known?'':o(cur,cur+' (homebrew)')}<option value="__otra">Otra especie (escribila)…</option></optgroup>`; }
+  +`<optgroup label="Homebrew">${(typeof hbList==='function'?hbList('species'):[]).filter(d=>!sn.all.includes(d.name)).map(d=>o(d.name,d.name+' (homebrew)')).join('')}${known||(typeof hbList==='function'&&hbList('species').some(d=>d.name===cur))?'':o(cur,cur+' (homebrew)')}<option value="__otra">Crear especie homebrew…</option></optgroup>`; }
 /* Pide el nombre de una especie o clase que no está en la lista */
 function askOther(title,label,cb){ const md=modal({title,body:`${fld(label,'n','')}<p class="muted" style="margin:0;font-size:.86rem">No tengo sus reglas: la velocidad, los rasgos y lo demás lo completás a mano en la ficha.</p>`,foot:`<button class="btn" data-c>Cancelar</button><button class="btn pri" data-s>Listo</button>`});
  const ok=()=>{ const n=vals(md.el).n.trim(); if(!n){ $('[name=n]',md.el).focus(); return; } md.close(); cb(n); };
@@ -298,7 +300,7 @@ function suggestBgAsi(cls,bg,c){ const b=bg==='Personalizado'?{ab:(c&&c.cbAb)||[
 
 /* ===== Cálculo completo de la ficha ===== */
 function charRules(c){
- const L=clamp(Number(c.level)||1,1,20), pb=profBonus(L), cl=classByName(c.cls), cr=CLASS_RULES[c.cls]||{};
+ const L=clamp(Number(c.level)||1,1,20), pb=profBonus(L), cl=classByName(c.cls), cr=CLASS_RULES[c.cls]||(typeof hbClassRule==='function'&&hbClassRule(c.cls))||{};
  const sp=speciesRule(c.species), bg=c.bg==='Personalizado'?{name:'Personalizado',custom:1,ab:(c.cbAb||[]).slice(0,3),feat:c.feat||'',sk:(c.cbSk||[]).slice(0,2),tool:c.cbTool||'A elección'}:BACKGROUNDS[c.bg];
  const R={L,pb,cl,cr,sp,bg,notes:[]};
  /* características */

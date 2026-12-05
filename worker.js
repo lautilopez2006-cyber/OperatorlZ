@@ -8,12 +8,31 @@ export default {
     const url = new URL(req.url);
     if (url.pathname.startsWith('/api/')) {
       if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+      if (url.pathname === '/api/hb' && req.method === 'GET') return homebrewery(url);
       const stub = env.DB.get(env.DB.idFromName('main'));
       return stub.fetch(req);
     }
     return env.ASSETS.fetch(req);
   }
 };
+
+/* Trae el texto de un brew de Homebrewery (solo ese sitio) para importar criaturas y PNJ */
+async function homebrewery(url) {
+  const id = (url.searchParams.get('id') || '').trim();
+  if (!/^[A-Za-z0-9_-]{6,64}$/.test(id)) return fail('Ese enlace no parece de Homebrewery.');
+  const base = 'https://homebrewery.naturalcrit.com', opt = { headers: { 'User-Agent': 'OperatorlZ (importar brews)', Accept: 'application/json, text/plain, */*' } };
+  const out = (text, title) => text.length > 3e6 ? fail('El brew es demasiado grande para importarlo.', 413) : json({ text, title: title || '' });
+  try {
+    let r = await fetch(`${base}/api/fetch/${id}`, opt);
+    if (r.ok) { const j = await r.json().catch(() => null); const b = j && (j.brew || j); if (b && typeof b.text === 'string') return out(b.text, b.title); }
+    r = await fetch(`${base}/download/${id}`, opt);
+    if (r.ok) { const t = await r.text(); if (!/^\s*<(!doctype|html)/i.test(t)) return out(t); }
+    r = await fetch(`${base}/source/${id}`, opt);
+    if (r.ok) { const h = await r.text(), m = h.match(/<code[^>]*>([\s\S]*?)<\/code>/i);
+      if (m) return out(m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&')); }
+    return fail('No encontré ese brew. Usá el enlace para compartir (el que tiene /share/).', 404);
+  } catch (e) { return fail('No pude conectarme con Homebrewery. Probá de nuevo en un rato.', 502); }
+}
 
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type, X-Updated, X-Type', 'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS' };
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...CORS } });
