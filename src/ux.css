@@ -698,3 +698,102 @@ div.f > span:first-child{text-transform:uppercase;letter-spacing:.12em;font-size
 .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 @media (max-width:600px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}.hbw-li select{width:100%!important}.sb-img{width:42%}}
 textarea.flash{box-shadow:0 0 0 2px var(--acc);transition:box-shadow .3s}
+
+/* ===== Celular: cómodo con el dedo ===== */
+@keyframes sheetUp{from{transform:translateY(100%)}to{transform:none}}
+@media (pointer:coarse),(max-width:900px){
+ .btn{min-height:40px}
+ .btn.sm{min-height:36px}
+ .btn.icon{min-width:40px;justify-content:center}
+ .btn.sm.icon{min-width:36px}
+ .chip{min-height:36px}
+ .chip.sm{min-height:34px;padding:4px 11px}
+ .fxq{min-height:40px}
+ :is(input.inp,select.sel,textarea.inp):not(.mono):not(.sh-name):not(.sh-nick){font-size:16px!important}
+ label.chip input[type=checkbox]{width:18px;height:18px}
+}
+@media (max-width:640px){
+ /* Ventanas como hoja que sube desde abajo, con los botones siempre a mano */
+ .modal-bg{align-items:flex-end;padding:env(safe-area-inset-top,0px) 0 0}
+ .modal,.modal.wide,.modal.auth{width:100%;max-height:calc(100dvh - 28px - env(safe-area-inset-top,0px));border-radius:20px 20px 0 0;border-bottom:0;animation:sheetUp .32s cubic-bezier(.2,.8,.2,1)}
+ .modal header{padding:12px 12px 12px 18px}
+ .modal header::before{content:"";position:absolute;left:50%;top:5px;width:38px;height:4px;border-radius:4px;background:var(--line2);transform:translateX(-50%)}
+ .modal header h3{font-size:1.15rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .modal .bd{padding:14px 16px}
+ .modal footer{flex-wrap:wrap;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}
+ .modal footer>div:empty,.modal footer>span:empty{display:none}
+ .modal footer .btn{flex:1 1 auto;justify-content:center;min-height:46px}
+ .modal footer .btn.pri{flex:1 1 100%;order:9}
+ .modal footer .btn.danger:not(.pri){flex:0 0 auto;min-width:46px}
+ /* Barras de herramientas: buscador entero, filtros en una fila que se desliza */
+ .toolbar{gap:8px}
+ .toolbar>.search{flex:1 1 100%}
+ .toolbar>.row:has(>.chip){flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;flex:1 1 100%;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+ .toolbar>.row:has(>.chip)::-webkit-scrollbar{display:none}
+ .toolbar>div[style*="flex:1"]:empty,.toolbar>.grow:empty{display:none}
+ .toolbar>.btn{flex:1 1 auto;justify-content:center}
+ .toolbar>.btn.pri{flex-basis:100%}
+ .wl-head{align-items:stretch;gap:10px}
+ .wl-head .grow{flex:1 1 100%}
+ .wl-head>.btn{flex:1 1 auto;justify-content:center}
+ /* Combate */
+ .cb-head{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .cb-head .round{grid-column:1/-1}
+ .cb-head .grow{display:none}
+ .cb-head .btn{justify-content:center}
+ .cb-head #cnext{grid-column:1/-1;order:-1;min-height:50px;font-size:1rem}
+ .cb-head .round{order:-2}
+ .cb-head #cend{grid-column:1/-1;order:9;background:none}
+ .cb-head kbd{display:none}
+ .cmb{gap:10px 10px;padding:12px}
+ .cmb .nm a{display:block;padding:6px 0;font-size:1.05rem}
+ .hpw .row{display:grid;grid-template-columns:minmax(64px,1fr) repeat(3,minmax(0,1fr));gap:6px}
+ .hpw .inp{width:100%;min-height:44px;font-size:18px!important;text-align:center}
+ .hpw .btn{min-height:44px;width:100%;justify-content:center;padding:6px 4px}
+ .cmb>.row:last-child{display:grid;grid-template-columns:1fr 46px 46px}
+ .cmb>.row:last-child .btn{min-height:42px;justify-content:center}
+ .cmb .cchip{padding:7px 11px}
+ /* Ficha */
+ #s-wp .phead{flex-wrap:wrap}
+ #s-wp .phead>.row{flex:1 1 100%}
+ #wAdd{width:100%!important;flex:1}
+ .pl-hp-b{display:grid;grid-template-columns:minmax(70px,1fr) repeat(3,minmax(0,1fr))}
+ .pl-hp-b .inp{width:100%;min-height:44px;font-size:18px!important}
+ .pl-hp-b .btn{min-height:44px;justify-content:center}
+ .pl-rest{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+ .pl-rest .btn{justify-content:center;border-color:var(--line2)}
+ .pl-ab .sv{display:inline-block;padding:6px 4px}
+ .pl-conds{gap:6px}
+ /* Inicio */
+ #g-sp{flex:1;min-width:0}
+ #g-name{flex:none}
+}
+@media (pointer:coarse),(max-width:900px){
+ .sh-tabs a,.sh-act .btn,#shMore{min-height:38px}
+ .sh-nick{min-height:34px}
+ .mseg a{min-height:38px;min-width:40px}
+}
+@media (max-width:640px){
+ .sh-act{flex-wrap:wrap;gap:6px}
+ .sh-act .mseg{flex:1 1 100%}
+ .mseg a{flex:1;justify-content:center}
+ .sh-act .mseg a span{display:inline!important}
+}
+@media (pointer:coarse),(max-width:900px){
+ .abt b.roll,.pl-sk b.roll{display:inline-block;padding:9px 4px;margin:-9px -2px}
+ .pl-ab>b.roll.mono{display:inline-block;padding:4px 14px}
+ .pl-atk b.roll{display:inline-block;padding:6px 4px}
+ .pip{width:22px!important;height:22px!important;margin:3px}
+ .dsb{width:28px!important;height:28px!important}
+}
+.list>*{flex-shrink:0}
+.hb-note svg{width:14px;height:14px;vertical-align:-2px}
+@media (max-width:520px){ .modal .grid2:has(select){grid-template-columns:minmax(0,1fr)} }
+@media (max-width:640px){ .hide-m{display:none} }
+@media (max-width:640px){ .sh-act>.btn{flex:1 1 auto;justify-content:center} }
+@media (min-width:901px){
+ .cmb{grid-template-columns:56px minmax(0,1.2fr) 64px minmax(260px,1.4fr) minmax(0,1.2fr) auto}
+ .hpw .row{flex-wrap:nowrap;gap:5px}
+ .hpw .inp{flex:none;width:62px}
+ .hpw .btn{padding:5px 9px}
+}
