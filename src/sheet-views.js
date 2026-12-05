@@ -45,11 +45,11 @@ function vPlay(v,ch,R,ed){
  const cantrips=(ch.cantrips||[]).map(n=>{ const s=spellOf(n), dice=(s.desc||'').match(/\b\d+d\d+/); return `<span class="pl-sp" ${s.id?`data-entry="spell:${esc(s.id)}"`:''}><b>${esc(n)}</b>${dice?rollB(dice[0],n,dice[0],'mini'):''}</span>`; }).join('');
  const byLv={}; for(const n of ch.spellsL||[]){ const s=spellOf(n); (byLv[s.level||1]=byLv[s.level||1]||[]).push(s); }
  const clsFeats=R.cl?R.cl.feats.filter(f=>f[0]<=R.L&&!/^Elige subclase/.test(f[2])):[];
- const subFeats=R.cl&&R.cl.sub&&ch.sub===R.cl.sub.name?R.cl.sub.feats.filter(f=>f[0]<=R.L):[];
+ const subFeats=subFeatsOf(ch,R);
  const traits=[...(R.choice&&ch.clsOpt&&!R.choice.free?[[`${R.choice.name}: ${ch.clsOpt}`,R.choice.opts[ch.clsOpt],ch.cls]]:[]),...(R.style?[[`Estilo: ${R.style}`,FIGHT_STYLES[R.style],ch.cls]]:[]),
   ...clsFeats.filter(f=>!(R.choice&&f[1]===R.choice.name)&&!/^Mejora de característica/.test(f[1])).map(f=>[f[1],f[2],`${ch.cls} ${f[0]}`]),...subFeats.map(f=>[f[1],f[2],ch.sub]),
-  ...(ch.lineage&&R.sp&&R.sp.lin?[[ch.lineage,R.sp.lin.fmt?R.sp.lin.fmt(ch.lineage,R.sp.lin.opts[ch.lineage]):R.sp.lin.opts[ch.lineage],ch.species]]:[]),
-  ...speciesTraits(ch.species).filter(t=>!/^Linaje|^Legado|^Ascendencia (dracónica|gigante)/.test(t[0])).map(t=>[t[0],t[1],ch.species]),...R.feats.map(f=>[f.name,featDesc(f.name),'Dote'])];
+  ...(ch.lineage&&R.sp&&R.sp.lin&&R.sp.lin.opts[ch.lineage]!=null?[[ch.lineage,R.sp.lin.fmt?R.sp.lin.fmt(ch.lineage,R.sp.lin.opts[ch.lineage]):R.sp.lin.opts[ch.lineage],ch.species]]:[]),
+  ...speciesTraits(ch.species).filter(t=>!/^Linaje|^Legado|^Ascendencia (dracónica|gigante)/.test(t[0])).map(t=>[t[0],t[1],ch.species]),...R.feats.map(f=>[f.name,featDesc(f.name),'Dote']),...cfeatRows(ch)];
  v.innerHTML=`<div class="wrap sheet play">${sheetHeadView(ch,R,'jugar',ed)}
  <div class="pl-top">
   <section class="pl-hp panel"><div class="pl-hp-n"><span class="mono" style="color:${col}">${hp}</span><small>/ ${R.max}</small>${ch.tmp?`<em>+${ch.tmp} temp</em>`:''}</div>
@@ -106,9 +106,9 @@ function vClassic(v,ch,R,ed){
  const atks=attackRows(ch,R).filter(a=>!a.raw||a.name);
  const spd=mtr(R.spd.w)+(R.spd.f?` · vuelo ${mtr(R.spd.f)}`:'')+(R.spd.s?` · nado ${mtr(R.spd.s)}`:'')+(R.spd.c?` · trepar ${mtr(R.spd.c)}`:'');
  const clsFeats=R.cl?R.cl.feats.filter(x=>x[0]<=R.L&&!/^Elige subclase|^Mejora de característica/.test(x[1]+x[2])):[];
- const subFeats=R.cl&&R.cl.sub&&ch.sub===R.cl.sub.name?R.cl.sub.feats.filter(x=>x[0]<=R.L):[];
+ const subFeats=subFeatsOf(ch,R);
  const feats=[...(R.choice&&ch.clsOpt&&!R.choice.free?[[`${R.choice.name}: ${ch.clsOpt}`,R.choice.opts[ch.clsOpt]]]:[]),...(R.style?[[`Estilo de combate: ${R.style}`,FIGHT_STYLES[R.style]]]:[]),...clsFeats.filter(x=>!(R.choice&&x[1]===R.choice.name)).map(x=>[x[1],x[2]]),...subFeats.map(x=>[x[1],x[2]]),
-  ...(ch.lineage&&R.sp&&R.sp.lin?[[ch.lineage,R.sp.lin.opts[ch.lineage]]]:[]),...speciesTraits(ch.species).filter(t=>!/^Linaje|^Legado|^Ascendencia (dracónica|gigante)/.test(t[0])),...R.feats.map(x=>[`Dote: ${x.name}`,featDesc(x.name)]),...(ch.traits?[['Notas',ch.traits]]:[])];
+  ...(ch.lineage&&R.sp&&R.sp.lin&&R.sp.lin.opts[ch.lineage]!=null?[[ch.lineage,R.sp.lin.opts[ch.lineage]]]:[]),...speciesTraits(ch.species).filter(t=>!/^Linaje|^Legado|^Ascendencia (dracónica|gigante)/.test(t[0])),...R.feats.map(x=>[`Dote: ${x.name}`,featDesc(x.name)]),...cfeatRows(ch).map(x=>[x[0],x[1]]),...(ch.traits?[['Notas',ch.traits]]:[])];
  const other=[`<b>Armaduras:</b> ${esc(R.armText)}`,`<b>Armas:</b> ${esc(R.wpnText||'—')}`,...(R.bg?[`<b>Herramientas:</b> ${esc(R.bg.tool)}`]:[]),`<b>Idiomas:</b> ${esc(ch.langs||'Común')}`,...(R.dv?[`<b>Visión en la oscuridad:</b> ${R.dv} m`]:[]),`<b>Tipo:</b> ${esc(R.type||'—')} · <b>Tamaño:</b> ${esc(R.size||'—')}`];
  const items=[...(ch.armor?[ARMOR[ch.armor].name]:[]),...(ch.hasShield?['Escudo']:[]),...(ch.weapons||[]).map(e=>e.n||(WEAPONS[e.w]||{}).name).filter(Boolean),...(ch.items||[]).filter(i=>i.n).map(i=>(i.q&&i.q!=1?i.q+'× ':'')+i.n)];
  const isCaster=R.cantripMax||R.prepMax||(ch.cantrips||[]).length||(ch.spellsL||[]).length;
