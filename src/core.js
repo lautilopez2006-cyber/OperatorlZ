@@ -1,6 +1,8 @@
 /* ===== Utilidades ===== */
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* Contenido del avatar de un personaje: su foto si tiene, si no la inicial */
+const avIn=c=>c&&c.portrait?`<img src="${esc(c.portrait)}" alt="" decoding="async">`:esc(((c&&c.name)||'?')[0]);
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 const mod=s=>Math.floor(((Number(s)||10)-10)/2);
 const fm=n=>(n>=0?'+':'−')+Math.abs(n);

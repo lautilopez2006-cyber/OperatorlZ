@@ -33,6 +33,8 @@ const mkCode = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); re
 const UNAME = /^[a-z0-9_.\-]{3,24}$/;
 const PART = 1536 * 1024, MAX_DOC = 1900 * 1024, MAX_BLOB = 400 * 1024 * 1024, QUOTA = 4 * 1024 * 1024 * 1024, CHUNK = 4 * PART;
 const SESSION_DAYS = 365, STALE = 10 * 60e3;
+/* Lo único que el DM puede cambiar en la ficha de un jugador: nivel y lo que se recalcula al subir, y PG/estados del combate */
+const DM_FIELDS = ['level', 'lvlUp', 'hp', 'tmp', 'max', 'ac', 'speed', 'saves', 'str', 'dex', 'con', 'int', 'wis', 'cha', 'conds', 'ds', 'exh'];
 
 export class OzDB extends DurableObject {
   constructor(ctx, env) {
@@ -59,6 +61,9 @@ export class OzDB extends DurableObject {
     s.exec(`CREATE INDEX IF NOT EXISTS chars_owner ON chars(owner)`);
     s.exec(`CREATE INDEX IF NOT EXISTS chars_camp ON chars(camp)`);
     s.exec(`CREATE INDEX IF NOT EXISTS chars_pcamp ON chars(pcamp)`);
+    /* Material que el DM agrega a la campaña (PNJ, mapas, PDF, archivos, enlaces, notas) y si lo ven los jugadores */
+    s.exec(`CREATE TABLE IF NOT EXISTS citems(camp TEXT, id TEXT, data TEXT, vis INTEGER DEFAULT 0, updated INTEGER, del INTEGER DEFAULT 0, seq INTEGER, PRIMARY KEY(camp,id))`);
+    s.exec(`CREATE INDEX IF NOT EXISTS citems_seq ON citems(camp,seq)`);
   }
   one(q, ...b) { return this.sql.exec(q, ...b).toArray()[0]; }
   all(q, ...b) { return this.sql.exec(q, ...b).toArray(); }
@@ -89,6 +94,7 @@ export class OzDB extends DurableObject {
         if (m === 'PUT') return this.blobPut(u, k, req);
         if (m === 'DELETE') return this.blobDel(u, k);
       }
+      if (p === '/cblob' && m === 'GET') return this.campBlob(u, url);
       if (p === '/chars' && m === 'POST') return this.charsWrite(u, await req.json());
       if (p === '/chars/claim' && m === 'POST') return this.claim(u, await req.json());
       if (p.startsWith('/camp/') && m === 'POST') return this.camp(u, p.slice(6), await req.json());
@@ -186,8 +192,9 @@ export class OzDB extends DurableObject {
     const blobs = this.all(`SELECT k,type,size,updated,del FROM blobs WHERE uid=? AND seq>? AND seq<=?`, u.id, since, top);
     const camps = this.camps(u.id);
     const chars = this.visibleChars(u.id, full ? 0 : since, top, camps);
+    const citems = this.visibleItems(full ? 0 : since, top, camps);
     const parts = docs.map(d => `{"c":${JSON.stringify(d.c)},"id":${JSON.stringify(d.id)},"updated":${d.updated},"del":${d.del ? 1 : 0},"data":${d.del || !d.data ? 'null' : d.data}}`);
-    return raw(`{"seq":${top},"more":${more},"docs":[${parts.join(',')}],"blobs":${JSON.stringify(blobs)},"camps":${JSON.stringify(camps)},"chars":[${chars.join(',')}]}`);
+    return raw(`{"seq":${top},"more":${more},"docs":[${parts.join(',')}],"blobs":${JSON.stringify(blobs)},"camps":${JSON.stringify(camps)},"chars":[${chars.join(',')}],"citems":[${citems.join(',')}]}`);
   }
   sync(u, b) {
     const list = Array.isArray(b.docs) ? b.docs.slice(0, 500) : [], acc = [], rej = [];
@@ -333,12 +340,56 @@ export class OzDB extends DurableObject {
         for (const ch of this.all(`SELECT id FROM chars WHERE camp=?`, id)) this.sql.exec(`UPDATE chars SET camp=NULL, pcamp=?, seq=? WHERE id=?`, id, this.seq(), ch.id);
         this.sql.exec(`DELETE FROM members WHERE camp=?`, id);
         this.sql.exec(`DELETE FROM camps WHERE id=?`, id);
+        this.sql.exec(`DELETE FROM citems WHERE camp=?`, id);
       });
       return done();
+    }
+    if (op === 'item') {
+      if (!isDM) return fail('Solo el DM puede agregar material a la campaña.', 403, 'perm');
+      const it = b.item || {}, iid = String(it.id || '');
+      if (!iid || iid.length > 120) return fail('Elemento inválido');
+      const ex = this.one(`SELECT updated FROM citems WHERE camp=? AND id=?`, id, iid);
+      let upd = Number(it.updated) || now(); if (ex && upd <= ex.updated) upd = ex.updated + 1;
+      if (it.del) {
+        this.sql.exec(`INSERT INTO citems(camp,id,data,vis,updated,del,seq) VALUES(?,?,NULL,0,?,1,?) ON CONFLICT(camp,id) DO UPDATE SET data=NULL, vis=0, updated=excluded.updated, del=1, seq=excluded.seq`, id, iid, upd, this.seq());
+        return json({ ok: true, updated: upd, seq: this.curSeq() });
+      }
+      const data = JSON.stringify(it);
+      if (data.length > MAX_DOC) return fail('Ese elemento es demasiado grande.', 413, 'grande');
+      if (!ex && this.one(`SELECT COUNT(*) AS n FROM citems WHERE camp=? AND del=0`, id).n >= 500) return fail('La campaña llegó al máximo de 500 elementos.');
+      this.sql.exec(`INSERT INTO citems(camp,id,data,vis,updated,del,seq) VALUES(?,?,?,?,?,0,?) ON CONFLICT(camp,id) DO UPDATE SET data=excluded.data, vis=excluded.vis, updated=excluded.updated, del=0, seq=excluded.seq`, id, iid, data, it.vis ? 1 : 0, upd, this.seq());
+      return json({ ok: true, updated: upd, seq: this.curSeq() });
     }
     return fail('Operación desconocida', 404, 'notfound');
   }
   touchCamp(id) { this.sql.exec(`UPDATE camps SET upd=? WHERE id=?`, now(), id); }
+  /* El DM ve todo el material; los jugadores, solo lo marcado como visible (lo oculto les llega como borrado) */
+  visibleItems(since, top, camps) {
+    if (!camps.length) return [];
+    const roles = {}; for (const c of camps) roles[c.id] = c.role;
+    const ids = Object.keys(roles), ph = ids.map(() => '?').join(',');
+    const rows = this.all(`SELECT camp,id,data,vis,updated,del FROM citems WHERE camp IN (${ph}) AND seq>? AND seq<=?`, ...ids, since, top);
+    const out = [];
+    for (const r of rows) {
+      const show = !r.del && (roles[r.camp] === 'dm' || r.vis);
+      if (!show && since === 0) continue;
+      out.push(show ? `{"camp":${JSON.stringify(r.camp)},"id":${JSON.stringify(r.id)},"updated":${r.updated},"vis":${r.vis ? 1 : 0},"data":${r.data}}` : `{"camp":${JSON.stringify(r.camp)},"id":${JSON.stringify(r.id)},"updated":${r.updated},"del":1}`);
+    }
+    return out;
+  }
+  /* Archivos del material de campaña: se sirven desde el almacenamiento del DM si quien pide puede verlos */
+  campBlob(u, url) {
+    const camp = url.searchParams.get('camp') || '', iid = url.searchParams.get('item') || '';
+    const role = this.roleIn(u.id, camp); if (!role) return fail('No estás en esa campaña.', 403, 'perm');
+    const it = this.one(`SELECT data,vis,del FROM citems WHERE camp=? AND id=?`, camp, iid);
+    if (!it || it.del || (role !== 'dm' && !it.vis)) return fail('Ese material no está disponible.', 404, 'notfound');
+    let d = {}; try { d = JSON.parse(it.data || '{}') || {}; } catch (e) {}
+    const c = this.one(`SELECT dm FROM camps WHERE id=?`, camp);
+    if (!d.blob || !c) return fail('Ese material no tiene archivo.', 404, 'notfound');
+    const owner = { id: c.dm };
+    if (url.searchParams.has('info')) return this.blobInfo(owner, d.blob);
+    return this.blobGet(owner, d.blob, url);
+  }
 
   /* ----- Fichas de personaje (compartidas dentro de la campaña) ----- */
   charLevel(uid, ch, roles) {
@@ -380,8 +431,15 @@ export class OzDB extends DurableObject {
         const ex = this.one(`SELECT * FROM chars WHERE id=?`, id);
         const camp = c.camp ? String(c.camp) : null; let upd = Number(c.updated) || now();
         if (ex) {
-          const canEdit = ex.owner === u.id || (ex.camp && this.roleIn(u.id, ex.camp) === 'dm');
-          if (!canEdit) { rej.push({ id, why: 'permiso' }); continue; }
+          const own = ex.owner === u.id, dm = !own && ex.camp && this.roleIn(u.id, ex.camp) === 'dm';
+          if (!own && !dm) { rej.push({ id, why: 'permiso' }); continue; }
+          /* El DM ve la ficha de un jugador pero no la edita: solo puede subirla de nivel y llevar PG y estados en combate */
+          if (dm) {
+            if (c.del) { rej.push({ id, why: 'permiso' }); continue; }
+            const src = c.patch && typeof c.patch === 'object' ? c.patch : (c.data && typeof c.data === 'object' ? c.data : {});
+            const patch = {}; for (const k of DM_FIELDS) if (k in src) patch[k] = src[k];
+            c.patch = patch; c.unset = []; delete c.data; c.camp = ex.camp;
+          }
           if (ex.updated - upd > STALE && !c.del) { acc.push({ id, stale: 1, updated: ex.updated }); continue; }
           if (upd <= ex.updated) upd = ex.updated + 1;
           let newCamp = ex.camp;

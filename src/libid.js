@@ -221,3 +221,52 @@ vBiblioteca=function(v){ _vBibliotecaID(v); if(LB.open) return;
  identPending();
 };
 if(!I.download) I.download=ic('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>');
+
+/* ----- Filtros y orden de la biblioteca (se aplican sin volver a dibujar la lista) ----- */
+const LBF=Object.assign({q:'',ed:'',org:'',kind:'',cont:'',lang:'',st:'',sort:'new'},lsGet('oz:libf',{}));
+const LBF_SORT=[['new','Más recientes'],['old','Más antiguos'],['az','Título (A-Z)'],['za','Título (Z-A)'],['pages','Más páginas'],['size','Más pesados'],['ed','Edición']];
+const ED_ORDER=['5.5e','5e','4e','3.5e','AD&D','Pathfinder','Otro sistema','Desconocida'];
+const lbfActive=()=>Object.entries(LBF).some(([k,x])=>k!=='sort'&&x);
+function libFilterBar(l){
+ const uniq=f=>[...new Set(l.flatMap(f).filter(Boolean))];
+ const eds=uniq(m=>m.ident?[m.ident.edition]:[]).sort((a,b)=>ED_ORDER.indexOf(a)-ED_ORDER.indexOf(b)), orgs=uniq(m=>m.ident?[m.ident.origin]:[]), kinds=uniq(m=>m.ident?[m.ident.kind]:[]).sort(), conts=CONTENTS.filter(c=>l.some(m=>m.ident&&(m.ident.contents||[]).includes(c)));
+ const opt=(v,t,cur)=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(t)}</option>`;
+ const s=(k,label,all,list)=>`<select class="sel sm" data-lbf="${k}" aria-label="${label}">${all?opt('',all,LBF[k]):''}${list.map(([v,t])=>opt(v,t,LBF[k])).join('')}</select>`;
+ return `<div class="libf" style="--i:2"><div class="search libf-q">${I.search}<input class="inp" data-lbf="q" placeholder="Filtrar por título…" value="${esc(LBF.q)}" aria-label="Filtrar manuales por título"></div>
+  ${eds.length>1||LBF.ed?s('ed','Edición','Todas las ediciones',eds.map(e=>[e,ED_LABEL[e]||e])):''}
+  ${orgs.length>1||LBF.org?s('org','Origen','Oficial y homebrew',orgs.map(o=>[o,ORIGINS[o]||o])):''}
+  ${kinds.length>1||LBF.kind?s('kind','Tipo','Todos los tipos',kinds.map(k=>[k,k])):''}
+  ${conts.length?s('cont','Contenido','Cualquier contenido',conts.map(c=>[c,'Trae '+c.toLowerCase()])):''}
+  ${(l.some(m=>m.lang==='en')&&l.some(m=>m.lang!=='en'))||LBF.lang?s('lang','Idioma','Cualquier idioma',[['es','En español'],['en','En inglés']]):''}
+  ${s('st','Estado','Cualquier estado',[['ocr','Leyendo con OCR'],['ready','Texto listo'],['wiki','Ya en la wiki'],['nowiki','Sin pasar a la wiki'],...(Auth.on?[['cloud','En mi cuenta'],['local','Solo en este dispositivo']]:[])])}
+  ${s('sort','Ordenar','',LBF_SORT)}
+  <button class="btn sm ghost" data-lbf-clear ${lbfActive()?'':'hidden'}>Limpiar filtros</button><span class="muted libf-n" aria-live="polite"></span></div>`; }
+function libMatch(m){ const d=m.ident||{};
+ if(LBF.q){ const q=norm(LBF.q); if(!norm([m.title,d.offName,d.kind].filter(Boolean).join(' ')).includes(q)) return false; }
+ if(LBF.ed&&d.edition!==LBF.ed) return false; if(LBF.org&&d.origin!==LBF.org) return false; if(LBF.kind&&d.kind!==LBF.kind) return false;
+ if(LBF.cont&&!(d.contents||[]).includes(LBF.cont)) return false;
+ if(LBF.lang&&(LBF.lang==='en')!==(m.lang==='en')) return false;
+ const ocr=m.ocr&&m.ocr.done<m.ocr.total;
+ if(LBF.st==='ocr'&&!ocr) return false; if(LBF.st==='ready'&&ocr) return false;
+ if(LBF.st==='wiki'&&!m.wiki) return false; if(LBF.st==='nowiki'&&m.wiki) return false;
+ if(LBF.st==='cloud'||LBF.st==='local'){ const s=Blobs.state('pdfs',m.id).s, inC=s==='synced'||s==='remote'; if((LBF.st==='cloud')!==inC) return false; }
+ return true; }
+function libSort(a,b){ switch(LBF.sort){
+ case 'old': return (a.added||0)-(b.added||0); case 'az': return (a.title||'').localeCompare(b.title||''); case 'za': return (b.title||'').localeCompare(a.title||'');
+ case 'pages': return (b.pages||0)-(a.pages||0); case 'size': return (b.size||0)-(a.size||0);
+ case 'ed': return ED_ORDER.indexOf((a.ident||{}).edition||'Desconocida')-ED_ORDER.indexOf((b.ident||{}).edition||'Desconocida')||(a.title||'').localeCompare(b.title||'');
+ default: return (b.added||0)-(a.added||0); } }
+function libApply(v){ const box=$('.books',v); if(!box) return; const l=Store.list('manuals').sort(libSort); let n=0;
+ const cards=new Map($$('.bookc[data-b]',box).map(c=>[c.dataset.b,c])), frag=document.createDocumentFragment();
+ for(const m of l){ const c=cards.get(m.id); if(!c) continue; const ok=libMatch(m); c.hidden=!ok; if(ok) n++; frag.append(c); }
+ box.append(frag);
+ const ne=$('.libf-n',v); if(ne) ne.textContent=n===l.length?'':`${n} de ${l.length}`;
+ const cl=$('.libf [data-lbf-clear]',v); if(cl) cl.hidden=!lbfActive();
+ const em=$('.libf-empty',v); if(!n&&l.length){ if(!em) box.insertAdjacentHTML('afterend','<div class="empty libf-empty">Ningún manual coincide con los filtros. <button class="btn sm" data-lbf-clear>Limpiar filtros</button></div>'); } else if(em) em.parentNode.removeChild(em); }
+const _vBibliotecaF=vBiblioteca;
+vBiblioteca=function(v){ _vBibliotecaF(v); if(LB.open) return; const box=$('.books',v); if(!box) return;
+ box.insertAdjacentHTML('beforebegin',libFilterBar(Store.list('manuals'))); libApply(v);
+ const save=()=>{ lsSet('oz:libf',LBF); $$('.bookc',v).forEach(c=>c.style.animation='none'); libApply(v); };
+ $$('[data-lbf]',v).forEach(el=>{ el.addEventListener(el.tagName==='INPUT'?'input':'change',()=>{ LBF[el.dataset.lbf]=el.value; if(el.tagName==='INPUT') debounce('libf',save,120); else save(); }); });
+ if(!v._lbfBound){ v._lbfBound=true; v.addEventListener('click',e=>{ if(route!=='biblioteca'||!e.target.closest('[data-lbf-clear]')) return; Object.assign(LBF,{q:'',ed:'',org:'',kind:'',cont:'',lang:'',st:''}); lsSet('oz:libf',LBF); $$('[data-lbf]',v).forEach(el=>{ if(el.dataset.lbf!=='sort') el.value=''; }); libApply(v); }); }
+};

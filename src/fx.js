@@ -114,16 +114,10 @@ render=function(soft){
  FX.booted=true; run();
 };
 
-/* ----- Viaje entre planos: onda en el fondo, anillos y título ----- */
-applyPlane=function(id,save=true,from){
- const p=planeById(id);
- const set=()=>{ curPlane=p.id; document.documentElement.dataset.plane=p.id; $('#plName').textContent=p.name; Ambient.set(p.fx,p.c); lsSet('oz:plane',p.id); render(true); counts(); };
+/* ----- Tema visual (antes "plano"): cambia colores y fondo al instante ----- */
+applyPlane=function(id,save=true){
+ const p=planeById(id); curPlane=p.id; document.documentElement.dataset.plane=p.id; Ambient.set(p.fx,p.c); lsSet('oz:plane',p.id);
  if(save){ const s=Object.assign({},Store.docs.settings||{},{plane:p.id}); Store.setDoc('settings',s,300); }
- if(from&&!FX.low){ const r=from.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2; GL.portal(x/innerWidth,y/innerHeight);
-  const po=$('#portal'); po.classList.remove('go'); po.style.setProperty('--px',x+'px'); po.style.setProperty('--py',y+'px'); po.style.setProperty('--pc',p.c);
-  po.innerHTML=`<i class="pr1"></i><i class="pr2"></i><i class="pf"></i><div class="ptitle"><small>Has viajado a</small><b>${esc(p.name)}</b><span>${esc(p.sub)}</span></div>`; void po.offsetWidth; po.classList.add('go');
-  clearTimeout(applyPlane.t); setTimeout(set,420); applyPlane.t=setTimeout(()=>{ po.classList.remove('go'); po.innerHTML=''; },2500); }
- else { set(); if(save) toast(`Has viajado a ${p.name}.`); }
 };
 
 /* ----- Dado de veinte caras en 3D ----- */
@@ -164,7 +158,7 @@ diceFX=function(d20,total){
 
 /* ----- Rueda de mando (tecla Q o el botón flotante) ----- */
 const WHEEL=[['Tirar d20',()=>I.d20,()=>rollToast('1d20','d20')],['Bandeja de dados',()=>I.dice,()=>diceTray()],['Siguiente turno',()=>I.next,()=>{ if(route!=='combate') go('combate'); else nextTurn(); }],['Combate',()=>I.swords,()=>go('combate')],
- ['Buscar',()=>I.search,()=>$('#gq').focus()],['PNJ al azar',()=>I.mask,()=>editNPC(randomNPC())],['Mapas',()=>I.map,()=>go('mapas')],['Cambiar de plano',()=>I.portal,()=>{ scrollTo(0,0); planeMenu(); }]];
+ ['Buscar',()=>I.search,()=>$('#gq').focus()],['PNJ al azar',()=>I.mask,()=>editNPC(randomNPC())],['Mapas',()=>I.map,()=>go('mapas')]];
 const WH={el:null,bg:null,sel:-1,hold:false,x:0,y:0};
 function openWheel(x,y,hold){
  closeWheel(); x=innerWidth<380?innerWidth/2:clamp(x,172,innerWidth-172); y=clamp(y,172,innerHeight-172); const R=114;

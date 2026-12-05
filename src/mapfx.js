@@ -275,9 +275,9 @@ const MHINT={mover:'Arrastra para desplazarte. Toca un lugar o un texto para edi
  regla:lv=>lv==='minimo'||lv==='mazmorra'?'Arrastra para medir. Cada diagonal cuenta como una casilla.':'Arrastra para medir. Incluye días de viaje a ritmo normal.'};
 sideRender=function(){
  const s=$('#mside'); if(!s) return; renderDock(); const m=Ed.map, lv=MS.level;
- const maps=Store.list('maps').filter(x=>(x.plane||'material')===curPlane&&x.level===lv).sort((a,b)=>a.name.localeCompare(b.name));
+ const maps=Store.list('maps').filter(x=>x.level===lv).sort((a,b)=>a.name.localeCompare(b.name));
  const pal=m&&['pincel','rect','rellenar'].includes(MS.tool), hint=m&&(typeof MHINT[MS.tool]==='function'?MHINT[MS.tool](m.level):MHINT[MS.tool]);
- s.innerHTML=`<div><span class="eyebrow">${esc(planeById(curPlane).name)}</span><div class="lvl-tabs" style="margin-top:6px">${Object.entries(LEVELS).map(([k,l])=>`<button data-lv="${k}" class="${k===lv?'on':''}">${l.name}</button>`).join('')}</div></div>
+ s.innerHTML=`<div><span class="eyebrow">Mapas</span><div class="lvl-tabs" style="margin-top:6px">${Object.entries(LEVELS).map(([k,l])=>`<button data-lv="${k}" class="${k===lv?'on':''}">${l.name}</button>`).join('')}</div></div>
  <div class="maplist">${maps.map(x=>`<div class="li ${x.id===MS.open?'on':''}" data-open="${x.id}"><img alt="" src="${x.v?(x.thumb||''):thumb(x)}" style="width:44px;height:28px;border-radius:4px;image-rendering:pixelated;object-fit:cover;flex:none"><span class="nm">${esc(x.name)}</span>${x.parent?'<span class="tag">sub</span>':''}</div>`).join('')||'<small class="muted">No hay mapas de este nivel en este plano.</small>'}
   <button class="btn sm" id="mnew" style="margin-top:4px">${I.plus} Nuevo mapa ${LEVELS[lv].name.toLowerCase()}</button></div>
  ${m?`${pal?`<div><div class="row" style="justify-content:space-between"><span class="eyebrow">Terreno</span><small class="muted">Teclas 1 a 9</small></div><div class="pal">${TERR[m.level].map(([k,n],i)=>`<button class="pt ${curKey()===k?'on':''}" data-ter="${k}" title="${esc(n)}"><img alt="" src="${terThumb(m.level,k)}" loading="lazy"><span>${esc(n)}</span>${i<9?`<kbd>${i+1}</kbd>`:''}</button>`).join('')}</div></div>`:''}
@@ -311,7 +311,7 @@ sideRender=function(){
  const nm=$('#mname',s); if(nm) nm.oninput=e=>{ Ed.map.name=e.target.value||'Sin nombre'; saveMap(); crumbs(); };
  $('#mscale',s)?.addEventListener('change',e=>{ Ed.map.scale=Number(e.target.value)||1; saveMap(); info({x:-1,y:-1}); });
  $('#munit',s)?.addEventListener('change',e=>{ Ed.map.unit=e.target.value; saveMap(); info({x:-1,y:-1}); });
- $('#mplane',s)?.addEventListener('change',e=>{ Ed.map.plane=e.target.value; saveMap(0); toast(`Mapa movido a ${planeById(e.target.value).name}.`); openMap(null); counts(); });
+ $('#mplane',s)?.addEventListener('change',e=>{ Ed.map.plane=e.target.value; saveMap(0); toast(`Ambiente del mapa: ${planeById(e.target.value).name}.`); openMap(null); counts(); });
  $$('[data-rn]',s).forEach(i=>i.oninput=()=>{ Ed.map.regions[+i.dataset.rn].name=i.value; rebuildRegions(); saveMap(); requestDraw(); });
 };
 vMapas=function(v){

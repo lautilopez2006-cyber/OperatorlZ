@@ -51,10 +51,12 @@ function settingsModal(){
  const q=FX.q==='alto'?'alto':'bajo';
  const md=modal({title:'Ajustes',body:`
   <div class="set"><div><b>Animaciones</b><small class="muted">Las completas suman fondo en movimiento, transiciones y efectos 3D. Usan más batería.</small></div><div class="seg sm"><button data-fx="bajo" class="${q==='bajo'?'on':''}">Livianas</button><button data-fx="alto" class="${q==='alto'?'on':''}">Completas</button></div></div>
+  <div class="set set-theme"><div><b>Tema</b><small class="muted">Cambia los colores y el fondo de la app.</small></div><div class="themes">${PLANES.map(p=>`<button data-theme="${p.id}" class="${p.id===curPlane?'on':''}" title="${esc(p.sub)}"><i style="background:${p.c}"></i>${esc(p.name)}</button>`).join('')}</div></div>
   <div class="set"><div><b>Modo</b><small class="muted">El modo jugador muestra solo tus personajes, el compendio y los manuales.</small></div><div class="seg sm"><button data-md="dm" class="${getMode()==='dm'?'on':''}">DM</button><button data-md="player" class="${getMode()==='player'?'on':''}">Jugador</button></div></div>
   <div class="set"><div><b>Atajos de teclado</b><small class="muted"><kbd>/</kbd> buscar · <kbd>D</kbd> dados · <kbd>N</kbd> siguiente turno · <kbd>Q</kbd> rueda de mando · <kbd>Ctrl</kbd>+<kbd>K</kbd> buscar</small></div></div>
   <div class="set"><div><b>Datos</b><small class="muted">${Auth.on?`Sincronizado con la cuenta @${esc(Auth.user.uname)}.`:'Sin cuenta: todo queda en este navegador. Creá una cuenta para usarlo en otros dispositivos.'}</small></div>${Auth.on?'':`<button class="btn sm pri" data-auth="register">Crear cuenta</button>`}</div>`});
  $$('[data-fx]',md.el).forEach(b=>b.onclick=()=>{ FX.q=b.dataset.fx; FX.auto=false; lsSet('oz:fxq',FX.q); fxApply(); GL.start(); GL.draw(); $$('[data-fx]',md.el).forEach(x=>x.classList.toggle('on',x===b)); });
+ $$('[data-theme]',md.el).forEach(b=>b.onclick=()=>{ applyPlane(b.dataset.theme,true); $$('[data-theme]',md.el).forEach(x=>x.classList.toggle('on',x===b)); });
  $$('[data-md]',md.el).forEach(b=>b.onclick=()=>{ setMode(b.dataset.md); $$('[data-md]',md.el).forEach(x=>x.classList.toggle('on',x===b)); });
 }
 function welcome(){

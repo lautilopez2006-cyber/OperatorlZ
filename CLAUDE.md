@@ -1,6 +1,6 @@
 # OperatorlZ
 
-Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y como jugador: combate, personajes, PNJ, mapas por planos, compendio, manuales con OCR y campañas compartidas. La usa Lau, que es DM de una campaña y también juega con un druida (Ojos de Arroyo).
+Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y como jugador: combate, personajes, PNJ, mapas, compendio, manuales con OCR y campañas compartidas. La usa Lau, que es DM de una campaña y también juega con un druida (Ojos de Arroyo).
 
 ## Idioma y tono
 - Toda la interfaz y los textos van en **español rioplatense** (voseo: "tocá", "podés", "elegí").
@@ -27,7 +27,8 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 | `keep.js`, `views2.js` | Bestiario y lista de personajes |
 | `manuals.js`, `libid.js`, `wikiimp.js` | Manuales: PDF, OCR en segundo plano (`OCR`), identificación, zip de la biblioteca e importación a la wiki |
 | `maps.js`, `mapfx.js`, `studio*.js` | Mapas y Estudio de mapas (motor, texturas, objetos, generadores, interfaz) |
-| `players.js` | Campañas, sección de jugadores, `SKILLS`, `COINS` |
+| `players.js` | Campañas, sección de jugadores, `charMenu`, subir de nivel (`levelUp`), `SKILLS`, `COINS` |
+| `campaign.js` | Material de campaña (`CampShare`): PNJ, mapas, PDF, archivos, enlaces y notas que el DM comparte y decide si los jugadores ven |
 | `rules.js`, `sheet.js`, `sheet-views.js` | Ficha de personaje: reglas (`charRules`, `applyDerived`), editor y las vistas **Editar / Jugar / Hoja** |
 | `fx.js` | Efectos visuales, dado 3D, rueda de mando, combate cinematográfico |
 | `ux.js` | Modos **DM / Jugador** (`getMode()`), menú, cuenta, ajustes y bienvenida |
@@ -38,7 +39,9 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 - **Celular primero:** todo tiene que verse y usarse bien a 390 px de ancho, sin scroll horizontal y con áreas táctiles de al menos 34 px. En celular hay una barra de pestañas fija abajo y el botón de dados (`.fab`) abajo a la derecha: no taparlos.
 - Las tareas largas (OCR, subidas, descargas, zip, PDF) se informan en la barra de `Tasks` y, si se puede, son pausables.
 - **OCR:** procesa varias páginas en paralelo (hasta 4 workers, según núcleos y memoria). Mientras Lau usa la app baja a un solo worker y renderiza las páginas cuando el navegador está libre. Durante el OCR guarda solo en local y sube a la nube al terminar cada manual, para no trabar la app.
-- Tocar un personaje en las listas abre un menú (`charMenu` en `players.js`) con abrir ficha, agregar a una campaña o quitarlo y eliminar.
+- Tocar un personaje en las listas abre un menú (`charMenu` en `players.js`) con editar personaje (o ver ficha si no es tuyo), subir de nivel, agregar a una campaña o quitarlo y eliminar. Click derecho, o mantener apretado en el celular, abre la ficha directo.
+- El DM ve las fichas de sus jugadores pero no las edita; solo puede subirlas de nivel. El servidor (`worker.js`, `DM_FIELDS`) también lo hace cumplir.
+- Los antiguos "planos" ahora son solo un **Tema** visual que se elige en Ajustes (`applyPlane`, `data-plane`). Los mapas ya no se filtran por plano.
 - La vista Hoja tiene **Descargar PDF** (`sheetPdf` en `sheet-views.js`): arma un A4 por página a partir del diseño de escritorio, aunque se descargue desde el celular.
 - Sin cuenta, todo se guarda en el navegador (localStorage e IndexedDB). Con cuenta, se sincroniza.
 - No uses logos ni arte con marca registrada (por ejemplo, el logo de D&D).

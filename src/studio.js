@@ -370,11 +370,12 @@ async function stExport(o={}){ const m=SD.map; if(!m) return; toast('Preparando 
  try{ const W=Math.round(m.w*scale), H=Math.round(m.h*scale), c=mkC(W,H), g=c.getContext('2d'); if(o.fmt==='jpg'){ g.fillStyle='#fff'; g.fillRect(0,0,W,H); } renderScene(g,{x:0,y:0,z:scale,k:1},{W,H,export:true,grid:o.grid,notes:o.notes});
   const f=(LOOKS[(m.fx||{}).look]||LOOKS.natural)[1]; let out=c; if(f!=='none'){ out=mkC(W,H); const x=out.getContext('2d'); x.filter=f; x.drawImage(c,0,0); }
   const blob=await new Promise(r=>out.toBlob(r,o.fmt==='jpg'?'image/jpeg':'image/png',.92)); if(!blob) throw new Error('mem');
+  if(o.share){ shareMapToCamp(blob,m.name||'Mapa'); return; }
   await saveBlob(blob,(m.name||'mapa').replace(/[^\p{L}\p{N} _-]/gu,'')+(o.fmt==='jpg'?'.jpg':'.png')); }
  catch(e){ console.error(e); toast('La imagen es demasiado grande para este dispositivo. Prueba una resolución menor.','bad'); } }
 async function exportProject(){ const m=SD.map; const rasters={}; for(const L of m.L) if(SD.R[L.id]) rasters[L.id]=SD.R[L.id].toDataURL('image/webp',.92);
  const json=JSON.stringify({app:'OperatorlZ',kind:'map',version:3,doc:Object.assign({},m,{thumb:undefined}),rasters});
  await saveBlob(new Blob([json],{type:'application/json'}),(m.name||'mapa').replace(/[^\p{L}\p{N} _-]/gu,'')+'.mapa.json'); }
-async function importProject(file){ try{ const d=JSON.parse(await file.text()); if(!d||d.kind!=='map'||!d.doc) throw 0; const m=ensureV3(Object.assign({},d.doc,{id:'map-'+uid(),plane:curPlane,parent:null,created:Date.now()})); m.pins.forEach(p=>p.link=null);
+async function importProject(file){ try{ const d=JSON.parse(await file.text()); if(!d||d.kind!=='map'||!d.doc) throw 0; const m=ensureV3(Object.assign({},d.doc,{id:'map-'+uid(),plane:'material',parent:null,created:Date.now()})); m.pins.forEach(p=>p.link=null);
   for(const L of m.L){ const u=d.rasters&&d.rasters[L.id]; if(!u) continue; const b=await (await fetch(u)).blob(); await IDB.set(rKey(m,L),b,'maps'); }
   Store.put('maps',m); toast(`Mapa "${m.name}" importado.`); return m; }catch(e){ toast('Ese archivo no es un proyecto de mapa válido.','bad'); return null; } }

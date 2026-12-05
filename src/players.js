@@ -30,7 +30,7 @@ function vFicha(v){
  viewDeps=['characters'];
  const c=Store.data.characters[FICHA.id];
  if(!c){ v.innerHTML=`<div class="wrap"><div class="empty"><div class="h3">No encuentro esa ficha</div>Puede que se haya borrado o que ya no estés en esa campaña.<div style="margin-top:12px"><button class="btn" data-go="${Auth.on&&lsGet('oz:mode','dm')==='player'?'jugador':'personajes'}">${I.back} Volver</button></div></div></div>`; return; }
- if(c._lvl==='sum'){ v.innerHTML=`<div class="wrap"><div class="panel sh-sum"><div class="av" style="background:${esc(c.color||'#d6a44c')};width:64px;height:64px;font-size:1.8rem">${esc((c.name||'?')[0])}</div><div><h2 class="h2">${esc(c.name||'Sin nombre')}</h2><div class="muted">${esc([c.species,c.cls&&(c.cls+(c.sub?' · '+c.sub:'')),'Nivel '+(c.level||1)].filter(Boolean).join(' · '))}</div><div class="muted" style="font-size:.85rem">Jugador: ${esc(c.ownerName||'')}</div><p class="muted" style="font-size:.88rem">Solo su jugador y el DM ven la ficha completa.</p><button class="btn" data-go="jugador">${I.back} Volver</button></div></div></div>`; return; }
+ if(c._lvl==='sum'){ v.innerHTML=`<div class="wrap"><div class="panel sh-sum"><div class="av" style="background:${esc(c.color||'#d6a44c')};width:64px;height:64px;font-size:1.8rem">${avIn(c)}</div><div><h2 class="h2">${esc(c.name||'Sin nombre')}</h2><div class="muted">${esc([c.species,c.cls&&(c.cls+(c.sub?' · '+c.sub:'')),'Nivel '+(c.level||1)].filter(Boolean).join(' · '))}</div><div class="muted" style="font-size:.85rem">Jugador: ${esc(c.ownerName||'')}</div><p class="muted" style="font-size:.88rem">Solo su jugador y el DM ven la ficha completa.</p><button class="btn" data-go="jugador">${I.back} Volver</button></div></div></div>`; return; }
  const ed=Camp.canEdit(c), x=charCalc(c), back=Camp.isMine(c)?'jugador':'personajes';
  const camp=c.camp&&Auth.camp(c.camp), isDM=camp&&camp.role==='dm';
  const inp=(f,val,extra='',type='text')=>`<input class="inp" data-f="${f}" type="${type}" value="${esc(val??'')}" ${extra}>`;
@@ -41,7 +41,7 @@ function vFicha(v){
  v.innerHTML=`<div class="wrap sheet">
  <div class="panel sh-head">
   <button class="btn ghost icon" data-go="${back}" aria-label="Volver">${I.back}</button>
-  <div class="av sh-av" style="background:${esc(c.color||'#d6a44c')}">${esc((c.name||'?')[0])}</div>
+  <div class="av sh-av" style="background:${esc(c.color||'#d6a44c')}">${avIn(c)}</div>
   <div class="sh-id"><input class="sh-name" data-f="name" value="${esc(c.name||'')}" placeholder="Nombre del personaje" aria-label="Nombre">
    <div class="sh-line">${inp('species',c.species,'placeholder="Especie" list="dl-sp" aria-label="Especie"')}<select class="sel" data-f="cls" aria-label="Clase">${[['','Clase'],...CLASSES.map(k=>[k.name,k.name]),['Otra','Otra']].map(([a,b])=>`<option value="${esc(a)}" ${a===(c.cls||'')?'selected':''}>${esc(b)}</option>`).join('')}</select>${inp('sub',c.sub,'placeholder="Subclase" aria-label="Subclase"')}<label class="sh-lvl">Nivel ${inp('level',c.level,'min="1" max="20" aria-label="Nivel"','number')}</label></div>
    <div class="sh-meta">${ownerLabel(c)?`<span>${I.user} ${esc(ownerLabel(c))}</span>`:''}${camp?`<span>${I.flag} ${esc(camp.name)}${isDM?' · sos el DM':''}</span>`:''}${!ed?'<span class="tag ix">Solo lectura</span>':''}<span class="sh-saved muted" id="shSaved"></span></div></div>
@@ -184,12 +184,12 @@ vPersonajes=function(v){
  viewDeps=['characters'];
  const l=Store.list('characters').sort((a,b)=>(a.name||'').localeCompare(b.name||''));
  const camp=Auth.on&&Camp.active?Auth.camp(Camp.active):null;
- v.innerHTML=`<div class="wrap"><div class="toolbar" style="margin:0"><div><span class="eyebrow">${camp?esc(camp.name):'Grupo'}</span><h2 class="h2">${l.length} aventurero${l.length===1?'':'s'}</h2></div><div style="flex:1"></div>${campPicker()}<button class="btn" id="pccomb">${I.swords} Llevar al combate</button><button class="btn pri" id="pcnew">${I.plus} Nuevo personaje</button></div>
+ v.innerHTML=`<div class="wrap"><div class="toolbar" style="margin:0"><div><span class="eyebrow">${camp?esc(camp.name):'Grupo'}</span><h2 class="h2">${l.length} aventurero${l.length===1?'':'s'}</h2></div><div style="flex:1"></div>${campPicker()}${camp&&l.some(c=>(Number(c.level)||1)<20)?`<button class="btn" id="pclvl">${I.level} Subir de nivel a todos</button>`:''}<button class="btn" id="pccomb">${I.swords} Llevar al combate</button><button class="btn pri" id="pcnew">${I.plus} Nuevo personaje</button></div>
  ${camp?`<div class="invite"><span>${I.link}</span><div><b>Invitá a tus jugadores</b><div class="muted" style="font-size:.86rem">Con el código <b class="mono code">${esc(camp.code||'')}</b> se unen a <i>${esc(camp.name)}</i>, crean o toman su ficha y la ves acá en vivo.</div></div><button class="btn sm" id="cpLink">${I.copy} Copiar enlace</button><button class="btn sm ghost" data-go="campana">Administrar</button></div>`
   :!Auth.on?`<div class="invite"><span>${I.users}</span><div><b>¿Querés que cada jugador lleve su ficha?</b><div class="muted" style="font-size:.86rem">Creá una cuenta gratis: armás una campaña, compartís un código y cada uno edita su personaje desde su celular.</div></div><button class="btn sm pri" data-auth="register">Crear cuenta</button></div>`
   :!Auth.dmCamps().length?`<div class="invite"><span>${I.users}</span><div><b>Compartí las fichas con tus jugadores</b><div class="muted" style="font-size:.86rem">Creá una campaña y pasales el código para que se unan desde su cuenta.</div></div><button class="btn sm pri" data-go="campana">Crear campaña</button></div>`:''}
  ${l.length?`<div class="cards">${l.map((c,i)=>{ const pct=c.max?clamp((c.hp??c.max)/c.max*100,0,100):100; const who=ownerLabel(c); const claim=Auth.on&&c.camp&&c.owner===Auth.user.id;
-  return `<div class="card pcard" style="--i:${i}" data-id="${c.id}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div class="av" style="background:${esc(c.color||PC_COLORS[i%8])};width:52px;height:52px;font-size:1.5rem">${esc((c.name||'?')[0])}</div>
+  return `<div class="card pcard" style="--i:${i}" data-id="${c.id}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div class="av" style="background:${esc(c.color||PC_COLORS[i%8])};width:52px;height:52px;font-size:1.5rem">${avIn(c)}</div>
    <div style="min-width:0;flex:1"><div class="h3">${esc(c.name||'Sin nombre')}</div><div class="muted" style="font-size:.85rem">${esc([c.species,c.cls&&(c.cls+(c.sub?' · '+c.sub:'')),'Nivel '+(c.level||1)].filter(Boolean).join(' · '))}</div>
    <div class="who">${Auth.on&&c.owner&&c.owner!==Auth.user.id?`<span class="tag live">${esc(c.ownerName||'Jugador')}</span>`:claim?'<span class="tag ix">Sin jugador</span>':who?`<span class="muted">Jugador: ${esc(who)}</span>`:''}</div></div></div>
    <div class="hpbar" style="height:8px;margin-top:12px"><i style="width:${pct}%;background:${pct<30?'var(--bad)':pct<60?'var(--warn)':'var(--ok)'}"></i></div>
@@ -199,6 +199,7 @@ vPersonajes=function(v){
  v.onclick=e=>{ const cd=e.target.closest('.card[data-id]'); if(cd) charMenu(Store.data.characters[cd.dataset.id],cd,e); };
  $('#pcnew',v).onclick=()=>quickChar(); $('#pcnew2',v)?.addEventListener('click',()=>quickChar());
  $('#pccomb',v).onclick=()=>{ const n=addPCsToCombat(); toast(n?`${n} personajes añadidos al combate.`:'Ya están en el combate.'); };
+ $('#pclvl',v)?.addEventListener('click',()=>levelUpAsk(l,`Subir de nivel · ${camp.name}`));
  $('#cpLink',v)?.addEventListener('click',()=>copyInvite(camp));
  bindCampPicker(v);
 };
@@ -212,7 +213,7 @@ function needAccount(v,title,text){
   <div class="row"><button class="btn pri" data-auth="register">${I.user} Crear cuenta</button><button class="btn" data-auth="login">Ya tengo cuenta</button></div></div></div>`;
 }
 function vCampana(v){
- viewDeps=['characters'];
+ viewDeps=['characters','citems'];
  if(!Auth.on){ needAccount(v,'Campañas compartidas','Con una cuenta armás una campaña, compartís un código y tus jugadores entran desde su celular o compu. Cada uno edita su ficha y vos la ves al instante, también en combate.'); return; }
  const dm=Auth.dmCamps(), act=Camp.active, all=Store.listAll('characters');
  const loose=all.filter(c=>!c.camp&&(c.owner||Auth.user.id)===Auth.user.id&&c.party!==false);
@@ -224,17 +225,19 @@ function vCampana(v){
    <div class="codebox"><div><small class="muted">Código de invitación</small><b class="mono code big">${esc(c.code)}</b></div><button class="btn" data-cact="link">${I.copy} Copiar enlace</button><button class="btn ghost sm" data-cact="code" title="Genera un código nuevo; el anterior deja de funcionar">Cambiar código</button></div>
    <div class="grid2" style="margin-top:14px">
     <div><div class="eyebrow" style="margin-bottom:8px">Jugadores</div>${players.length?players.map(m=>`<div class="mem"><span class="av sm" style="background:var(--panel2);color:var(--ink)">${esc((m.name||'?')[0])}</span><span>${esc(m.name)} <small class="muted">@${esc(m.uname)}</small></span><button class="btn ghost sm" data-kick="${m.id}" aria-label="Quitar de la campaña">${I.x}</button></div>`).join(''):'<p class="muted" style="margin:0;font-size:.9rem">Nadie se unió todavía. Pasales el código.</p>'}</div>
-    <div><div class="eyebrow" style="margin-bottom:8px">Fichas</div>${chars.length?chars.map(x=>`<div class="mem link" data-open="${x.id}"><span class="av sm" style="background:${esc(x.color||'#d6a44c')}">${esc((x.name||'?')[0])}</span><span>${esc(x.name||'Sin nombre')} <small class="muted">${x.owner===Auth.user.id?'sin jugador · la puede tomar un jugador':esc(x.ownerName||'')}</small></span></div>`).join(''):'<p class="muted" style="margin:0;font-size:.9rem">Sin fichas todavía.</p>'}
-     ${loose.length?`<button class="btn sm" data-cact="move" style="margin-top:8px">${I.users} Mover ${loose.length} personaje${loose.length===1?'':'s'} sin campaña acá</button>`:''}</div></div>
+    <div><div class="eyebrow" style="margin-bottom:8px">Fichas</div>${chars.length?chars.map(x=>`<div class="mem link" data-open="${x.id}"><span class="av sm" style="background:${esc(x.color||'#d6a44c')}">${avIn(x)}</span><span>${esc(x.name||'Sin nombre')} <small class="muted">${x.owner===Auth.user.id?'sin jugador · la puede tomar un jugador':esc(x.ownerName||'')}</small></span></div>`).join(''):'<p class="muted" style="margin:0;font-size:.9rem">Sin fichas todavía.</p>'}
+     ${chars.some(x=>(Number(x.level)||1)<20)?`<button class="btn sm" data-cact="lvl" style="margin-top:8px">${I.level} Subir de nivel a todos</button> `:''}${loose.length?`<button class="btn sm" data-cact="move" style="margin-top:8px">${I.users} Mover ${loose.length} personaje${loose.length===1?'':'s'} sin campaña acá</button>`:''}</div></div>
+   <div class="ci-sec"><div class="phead" style="margin:16px 0 8px"><div><div class="eyebrow">Material de la campaña</div><div class="muted" style="font-size:.84rem">PNJ, mapas, PDF, archivos, enlaces y notas. Vos elegís qué ven los jugadores.</div></div><button class="btn sm pri" data-cact="add">${I.plus} Agregar</button></div>${campItemsHTML(c.id,true)}</div>
   </section>`; }).join(''):`<div class="empty"><div class="h3">Todavía no tenés campañas</div>Creá una para invitar a tus jugadores con un código.<div style="margin-top:12px"><button class="btn pri" id="cNew2">${I.plus} Crear mi primera campaña</button></div></div>`}
  ${Auth.playerCamps().length?`<div class="panel"><div class="phead"><h3 class="h3">Campañas donde jugás</h3><button class="btn sm" data-go="jugador">Ir a mis personajes</button></div><div class="row">${Auth.playerCamps().map(c=>`<span class="chip st">${esc(c.name)} · DM ${esc(c.dm?c.dm.name:'')}</span>`).join('')}</div></div>`:''}
  </div>`;
  const create=()=>{ const md=modal({title:'Nueva campaña',body:`${fld('Nombre de la campaña','name','')}${loose.length?`<label class="chip" style="cursor:pointer"><input type="checkbox" name="move" checked> Mover los ${loose.length} personajes actuales a esta campaña</label>`:''}`,foot:`<button class="btn" data-c>Cancelar</button><button class="btn pri" data-s>Crear</button>`});
   $('[data-c]',md.el).onclick=md.close;
   $('[data-s]',md.el).onclick=async()=>{ const f=vals(md.el); try{ const r=await campOp('create',{name:f.name}); Camp.active=r.id; if(f.move) moveLoose(r.id); md.close(); toast('Campaña creada. Compartí el código con tus jugadores.'); render(true); }catch(e){ toast(e.message,'bad'); } }; };
+ $$('[data-camp]',v).forEach(sec=>bindCampItems(sec,sec.dataset.camp,true));
  $('#cNew',v).onclick=create; $('#cNew2',v)?.addEventListener('click',create);
  v.onclick=async e=>{ const sec=e.target.closest('[data-camp]'); if(!sec) return; const c=Auth.camp(sec.dataset.camp); if(!c) return;
-  const o=e.target.closest('[data-open]'); if(o){ go(charRoute(o.dataset.open)); return; }
+  const o=e.target.closest('[data-open]'); if(o){ charMenu(Store.data.characters[o.dataset.open],o,e); return; }
   const k=e.target.closest('[data-kick]'); if(k){ const m=c.members.find(x=>x.id===k.dataset.kick); confirmBox(`¿Quitar a ${m.name} de ${c.name}? Su ficha queda en su cuenta, fuera de la campaña.`,async()=>{ try{ await campOp('kick',{id:c.id,uid:m.id}); toast(`${m.name} ya no está en la campaña.`); render(true); }catch(er){ toast(er.message,'bad'); } },'Quitar'); return; }
   const b=e.target.closest('[data-cact]'); if(!b) return; const a=b.dataset.cact;
   try{
@@ -242,6 +245,8 @@ function vCampana(v){
    else if(a==='link') copyInvite(c);
    else if(a==='code'){ await campOp('code',{id:c.id}); toast('Código nuevo listo. El anterior ya no sirve.'); render(true); }
    else if(a==='rename'){ const md=modal({title:'Renombrar campaña',body:fld('Nombre','name',c.name),foot:`<button class="btn pri" data-s>Guardar</button>`}); $('[data-s]',md.el).onclick=async()=>{ try{ await campOp('rename',{id:c.id,name:vals(md.el).name}); md.close(); render(true); }catch(er){ toast(er.message,'bad'); } }; }
+   else if(a==='lvl') levelUpAsk(all.filter(x=>x.camp===c.id),`Subir de nivel · ${c.name}`);
+   else if(a==='add') campAdd(c.id);
    else if(a==='move'){ moveLoose(c.id); toast('Personajes movidos a la campaña.'); render(true); }
    else if(a==='delete') confirmBox(`¿Borrar la campaña ${c.name}? Las fichas no se borran: quedan en la cuenta de cada uno.`,async()=>{ try{ await campOp('delete',{id:c.id}); if(Camp.active===c.id) Camp.active=''; toast('Campaña borrada.'); render(true); }catch(er){ toast(er.message,'bad'); } },'Borrar');
   }catch(er){ toast(er.message,'bad'); } };
@@ -250,24 +255,26 @@ function moveLoose(cid){ for(const c of Store.listAll('characters')) if(!c.camp&
 
 /* ----- Jugadores ----- */
 function vJugador(v){
- viewDeps=['characters'];
+ viewDeps=['characters','citems'];
  if(!Auth.on){ needAccount(v,'Tu personaje, en cualquier dispositivo','Creá una cuenta, uníte a la campaña de tu DM con su código y llevá tu hoja de personaje: PG, tiradas con un toque, conjuros, equipo e historia. Tu DM la ve al instante.'); return; }
  const all=Store.listAll('characters'), mine=all.filter(c=>Camp.isMine(c)).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
  const pc=Auth.playerCamps();
  v.innerHTML=`<div class="wrap"><div class="toolbar" style="margin:0"><div><span class="eyebrow">Jugador</span><h2 class="h2">Mis personajes</h2></div><div style="flex:1"></div><button class="btn pri" id="jNew">${I.plus} Nuevo personaje</button></div>
  <div class="panel joinbox"><div><b>¿Tu DM te pasó un código?</b><div class="muted" style="font-size:.86rem">Uníte a su campaña para que vea tu ficha.</div></div><form class="row" id="joinF" style="flex-wrap:nowrap"><input class="inp mono" id="joinC" placeholder="ABC123" maxlength="12" autocomplete="off" aria-label="Código de campaña" style="text-transform:uppercase;width:130px"><button class="btn pri">Unirme</button></form></div>
- ${mine.length?`<div class="cards">${mine.map((c,i)=>{ const pct=c.max?clamp((c.hp??c.max)/c.max*100,0,100):100; return `<div class="card pcard" data-id="${c.id}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div class="av" style="background:${esc(c.color||PC_COLORS[i%8])};width:52px;height:52px;font-size:1.5rem">${esc((c.name||'?')[0])}</div><div style="min-width:0;flex:1"><div class="h3">${esc(c.name||'Sin nombre')}</div><div class="muted" style="font-size:.85rem">${esc([c.species,c.cls,'Nivel '+(c.level||1)].filter(Boolean).join(' · '))}</div><div class="who">${c.camp?`<span class="tag live">${esc(campName(c.camp)||'Campaña')}</span>`:'<span class="tag">Sin campaña</span>'}</div></div></div>
+ ${mine.length?`<div class="cards">${mine.map((c,i)=>{ const pct=c.max?clamp((c.hp??c.max)/c.max*100,0,100):100; return `<div class="card pcard" data-id="${c.id}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><div class="av" style="background:${esc(c.color||PC_COLORS[i%8])};width:52px;height:52px;font-size:1.5rem">${avIn(c)}</div><div style="min-width:0;flex:1"><div class="h3">${esc(c.name||'Sin nombre')}</div><div class="muted" style="font-size:.85rem">${esc([c.species,c.cls,'Nivel '+(c.level||1)].filter(Boolean).join(' · '))}</div><div class="who">${c.camp?`<span class="tag live">${esc(campName(c.camp)||'Campaña')}</span>`:'<span class="tag">Sin campaña</span>'}</div></div></div>
   <div class="hpbar" style="height:8px;margin-top:12px"><i style="width:${pct}%;background:${pct<30?'var(--bad)':pct<60?'var(--warn)':'var(--ok)'}"></i></div><div class="row mono" style="justify-content:space-between;margin-top:10px;font-size:.88rem"><span>PG <b>${c.hp??c.max??'—'}</b>/${c.max||'—'}</span><span>CA <b>${c.ac||'—'}</b></span><span>PP <b>${charCalc(c).pp}</b></span></div></div>`; }).join('')}</div>`
   :`<div class="empty"><div class="h3">Todavía no tenés personajes</div>Creá tu ficha${pc.length?' o tomá una que tu DM ya preparó':''}.<div style="margin-top:12px"><button class="btn pri" id="jNew2">${I.plus} Crear mi personaje</button></div></div>`}
  ${pc.map(c=>{ const party=all.filter(x=>x.camp===c.id); const free=party.filter(x=>c.dm&&x.owner===c.dm.id);
   return `<section class="panel" data-pcamp="${c.id}"><div class="phead"><div><span class="eyebrow">Campaña</span><h3 class="h2">${esc(c.name)}</h3><div class="muted" style="font-size:.86rem">DM: ${esc(c.dm?c.dm.name:'')} · ${c.members.length-1} jugador${c.members.length-1===1?'':'es'}</div></div><button class="btn sm ghost danger" data-leave="${c.id}">Salir de la campaña</button></div>
-   <div class="eyebrow" style="margin-bottom:8px">El grupo</div><div class="party">${party.filter(x=>!free.includes(x)).map(x=>`<div class="pc ${x.owner===Auth.user.id?'me':''}" ${x.owner===Auth.user.id?`data-open="${x.id}"`:''}><div class="av" style="background:${esc(x.color||'#d6a44c')}">${esc((x.name||'?')[0])}</div><div style="min-width:0"><div style="font-weight:600">${esc(x.name||'')}</div><div class="muted" style="font-size:.8rem">${esc([x.species,x.cls,x.level?'Nv '+x.level:''].filter(Boolean).join(' · '))} · ${x.owner===Auth.user.id?'vos':esc(x.ownerName||'')}</div></div></div>`).join('')||'<p class="muted" style="margin:0">Todavía nadie tiene ficha en esta campaña.</p>'}</div>
+   <div class="eyebrow" style="margin-bottom:8px">El grupo</div><div class="party">${party.filter(x=>!free.includes(x)).map(x=>`<div class="pc ${x.owner===Auth.user.id?'me':''}" ${x.owner===Auth.user.id?`data-open="${x.id}"`:''}><div class="av" style="background:${esc(x.color||'#d6a44c')}">${avIn(x)}</div><div style="min-width:0"><div style="font-weight:600">${esc(x.name||'')}</div><div class="muted" style="font-size:.8rem">${esc([x.species,x.cls,x.level?'Nv '+x.level:''].filter(Boolean).join(' · '))} · ${x.owner===Auth.user.id?'vos':esc(x.ownerName||'')}</div></div></div>`).join('')||'<p class="muted" style="margin:0">Todavía nadie tiene ficha en esta campaña.</p>'}</div>
+   <div class="eyebrow" style="margin:14px 0 8px">Material de la campaña</div>${campItemsHTML(c.id,false)}
    ${free.length?`<div class="eyebrow" style="margin:14px 0 8px">Fichas que preparó tu DM</div><div class="row">${free.map(x=>`<button class="btn" data-claim="${x.id}">${I.user} Tomar a ${esc(x.name||'este personaje')}</button>`).join('')}</div>`:''}
   </section>`; }).join('')}
  </div>`;
+ $$('[data-pcamp]',v).forEach(sec=>bindCampItems(sec,sec.dataset.pcamp,false));
  const nw=()=>quickChar({player:true}); $('#jNew',v).onclick=nw; $('#jNew2',v)?.addEventListener('click',nw);
  $('#joinF',v).onsubmit=async e=>{ e.preventDefault(); const code=$('#joinC').value.trim(); if(!code){ $('#joinC').focus(); return; } await joinCamp(code); };
- v.onclick=async e=>{ const cd=e.target.closest('.card[data-id]'); if(cd){ charMenu(Store.data.characters[cd.dataset.id],cd,e); return; } const op=e.target.closest('[data-open]'); if(op){ go(charRoute(op.dataset.open)); return; }
+ v.onclick=async e=>{ const cd=e.target.closest('.card[data-id]'); if(cd){ charMenu(Store.data.characters[cd.dataset.id],cd,e); return; } const op=e.target.closest('[data-open]'); if(op){ charMenu(Store.data.characters[op.dataset.open],op,e); return; }
   const cl=e.target.closest('[data-claim]'); if(cl){ try{ await api('/chars/claim',{body:{id:cl.dataset.claim}}); Sync.charFull=true; await Sync.pull(); toast('¡Listo! Esa ficha ahora es tuya.'); go(charRoute(cl.dataset.claim)); }catch(er){ toast(er.message,'bad'); } return; }
   const lv=e.target.closest('[data-leave]'); if(lv){ const c=Auth.camp(lv.dataset.leave); confirmBox(`¿Salir de ${c.name}? Tus fichas siguen en tu cuenta, fuera de la campaña.`,async()=>{ try{ await campOp('leave',{id:c.id}); toast('Saliste de la campaña.'); render(true); }catch(er){ toast(er.message,'bad'); } },'Salir'); } };
 }
@@ -325,21 +332,23 @@ function logoutDialog(){
 }
 document.addEventListener('click',e=>{ const a=e.target.closest('[data-auth]'); if(a){ e.preventDefault(); authModal(a.dataset.auth); } });
 
-/* ----- Menú al tocar un personaje: abrir, campaña (agregar o quitar) y eliminar ----- */
+/* ----- Menú al tocar un personaje: editar, subir de nivel, campaña (agregar o quitar) y eliminar.
+   Click derecho (o mantener apretado en el celular) abre la ficha directo. ----- */
 function charMenu(c,card,ev){
  if(!c) return; $('.cm-menu')?.remove();
- const own=!Auth.on||!c.owner||c.owner===Auth.user.id;
- if(!own&&!Camp.canEdit(c)){ go(charRoute(c.id)); return; }
+ const own=!Auth.on||!c.owner||c.owner===Auth.user.id, ed=Camp.canEdit(c), lv=Camp.canLevel(c)&&(Number(c.level)||1)<20;
  const cur=c.camp&&Auth.on?Auth.camp(c.camp):null, camps=Auth.on?Auth.camps.filter(k=>k.id!==c.camp):[];
  const m=document.createElement('div'); m.className='pop-menu cm-menu'; m.setAttribute('role','menu');
- m.innerHTML=`<div class="cm-h"><span class="av sm" style="background:${esc(c.color||'#d6a44c')}">${esc((c.name||'?')[0])}</span><b>${esc(c.name||'Sin nombre')}</b></div>
-  <button data-a="open" role="menuitem">${I.user} Abrir ficha</button><hr>
+ m.innerHTML=`<div class="cm-h"><span class="av sm" style="background:${esc(c.color||'#d6a44c')}">${avIn(c)}</span><b>${esc(c.name||'Sin nombre')}</b></div>
+  ${ed?`<button data-a="edit" role="menuitem">${I.edit} Editar personaje</button>`:`<button data-a="view" role="menuitem">${I.book} Ver ficha</button><div class="muted cm-note">Es la ficha de ${esc(c.ownerName||'un jugador')}: podés verla, pero solo su dueño la edita.</div>`}
+  ${lv?`<button data-a="lvl" role="menuitem">${I.level} Subir de nivel <small class="muted">${Number(c.level)||1} → ${(Number(c.level)||1)+1}</small></button>`:''}<hr>
   ${own?(Auth.on?`<div class="eyebrow" style="padding:4px 10px">Campaña</div>
    ${cur?`<button data-a="out" role="menuitem">${I.x||I.close||'<i class="sp"></i>'} Quitar de ${esc(cur.name)}</button>`:''}
    ${camps.map(k=>`<button data-camp="${k.id}" role="menuitem">${I.plus} ${cur?'Mover a':'Agregar a'} ${esc(k.name)} <small class="muted">${k.role==='dm'?'DM':'jugador'}</small></button>`).join('')}
    ${!cur&&!camps.length?`<div class="muted cm-note">Todavía no estás en ninguna campaña. Creá una o uníte con el código de tu DM.</div>`:''}`
    :`<div class="muted cm-note">Para agregarlo a una campaña necesitás una cuenta.</div><button data-a="acc" role="menuitem">${I.user} Crear cuenta o ingresar</button>`)+'<hr>':''}
-  ${own?`<button data-a="del" class="dg" role="menuitem">${I.trash} Eliminar personaje</button>`:''}`;
+  ${own?`<button data-a="del" class="dg" role="menuitem">${I.trash} Eliminar personaje</button>`:''}
+  <div class="muted cm-tip">${matchMedia('(hover:hover)').matches?'Click derecho':'Mantené apretado'} sobre el personaje para abrir la ficha directo.</div>`;
  document.body.append(m);
  if(innerWidth>640){ const r=card.getBoundingClientRect(), x=ev&&ev.clientX?ev.clientX:r.left+20, y=ev&&ev.clientY?ev.clientY:r.top+20, mw=m.offsetWidth, mh=m.offsetHeight;
   m.style.left=Math.max(8,Math.min(x,innerWidth-mw-8))+'px'; m.style.top=Math.max(8,Math.min(y,innerHeight-mh-8))+'px'; }
@@ -349,9 +358,45 @@ function charMenu(c,card,ev){
  const esc_=e=>{ if(e.key==='Escape') close(); };
  setTimeout(()=>{ document.addEventListener('click',off,true); document.addEventListener('keydown',esc_); },0);
  m.onclick=e=>{ const b=e.target.closest('button'); if(!b) return; close(); const a=b.dataset.a;
-  if(a==='open') go(charRoute(c.id));
+  if(a==='edit') go(charRoute(c.id)+'/editar');
+  else if(a==='view') go(charRoute(c.id));
+  else if(a==='lvl') levelUpAsk([c]);
   else if(a==='acc') authModal('login');
   else if(a==='out'){ const n=cur.name; c.camp=null; c.party=!Camp.isMine(c)&&c.party; Store.put('characters',c); toast(`${c.name||'El personaje'} ya no está en ${n}.`); render(true); }
   else if(b.dataset.camp){ const k=Auth.camp(b.dataset.camp); c.camp=k.id; c.party=k.role==='dm'; Store.put('characters',c); toast(`${c.name||'El personaje'} ahora está en ${k.name}.`); render(true); }
   else if(a==='del') confirmBox(`¿Eliminar a ${c.name||'este personaje'}? Se borra su ficha y no se puede deshacer.`,()=>{ Store.del('characters',c.id); toast('Personaje eliminado.'); render(true); }); };
 }
+/* Click derecho y "mantener apretado" sobre cualquier personaje ([data-id] en tarjetas, [data-open] en listas): abre la ficha */
+(()=>{ const target=e=>{ const el=e.target.closest('.card.pcard[data-id],[data-open]'); if(!el||el.closest('.cm-menu')) return null; const id=el.dataset.id||el.dataset.open; return Store.data.characters&&Store.data.characters[id]?id:null; };
+ document.addEventListener('contextmenu',e=>{ const id=target(e); if(!id) return; e.preventDefault(); $('.cm-menu')?.remove(); go(charRoute(id)+'/hoja'); });
+ let t=null, sx=0, sy=0, fired=false;
+ document.addEventListener('touchstart',e=>{ const id=target(e); fired=false; clearTimeout(t); if(!id||e.touches.length>1) return; sx=e.touches[0].clientX; sy=e.touches[0].clientY;
+  t=setTimeout(()=>{ fired=true; if(navigator.vibrate) navigator.vibrate(12); $('.cm-menu')?.remove(); go(charRoute(id)+'/hoja'); },550); },{passive:true});
+ document.addEventListener('touchmove',e=>{ if(t&&(Math.abs(e.touches[0].clientX-sx)>10||Math.abs(e.touches[0].clientY-sy)>10)){ clearTimeout(t); t=null; } },{passive:true});
+ document.addEventListener('touchend',e=>{ clearTimeout(t); t=null; if(fired){ fired=false; e.preventDefault(); } });
+ document.addEventListener('touchcancel',()=>{ clearTimeout(t); t=null; });
+})();
+
+/* ----- Subir de nivel: a un personaje o a todo el grupo de una campaña ----- */
+function levelUp(ch){
+ if(!ch||!Camp.canLevel(ch)) return false; const from=clamp(Number(ch.level)||1,1,20); if(from>=20) return false;
+ const before=charRules(ch).max||0; ch.level=from+1; const R=charRules(ch); applyDerived(ch,R);
+ const gain=Math.max(0,(R.max||0)-before); if(ch.hp!==''&&ch.hp!=null) ch.hp=Math.min(R.max,Number(ch.hp)+gain);
+ ch.lvlUp={from,to:ch.level,by:Auth.on&&ch.owner&&ch.owner!==Auth.user.id?(Auth.user.name||'Tu DM'):'',at:Date.now()};
+ Store.put('characters',ch); return true; }
+function levelUpAsk(list,title){
+ list=list.filter(c=>c&&Camp.canLevel(c)&&(Number(c.level)||1)<20);
+ if(!list.length){ toast('No hay personajes para subir de nivel (ya están en nivel 20 o no podés cambiarlos).'); return; }
+ const one=list.length===1, c0=list[0];
+ const body=one?`<p style="margin-top:0"><b>${esc(c0.name||'Este personaje')}</b> pasa de nivel ${Number(c0.level)||1} a <b>${(Number(c0.level)||1)+1}</b>.</p>`
+  :`<p style="margin-top:0">Suben un nivel:</p><div class="lvl-list">${list.map(c=>`<div class="mem"><span class="av sm" style="background:${esc(c.color||'#d6a44c')}">${avIn(c)}</span><span>${esc(c.name||'Sin nombre')} <small class="muted">${Number(c.level)||1} → ${(Number(c.level)||1)+1}</small></span></div>`).join('')}</div>`;
+ const md=modal({title:title||(one?'Subir de nivel':'Subir de nivel a todos'),body:body+`<p class="muted" style="font-size:.88rem">Se recalculan los PG máximos y el bonificador de competencia, y los PG actuales suben lo mismo que el máximo. ${list.some(c=>Auth.on&&c.owner&&c.owner!==Auth.user.id)?'Cada jugador ve un aviso en su ficha para elegir lo nuevo de su clase (rasgos, conjuros, dotes).':'Después revisá en la ficha lo nuevo de la clase: rasgos, conjuros o dotes.'}</p>`,
+  foot:`<button class="btn" data-c>Cancelar</button><button class="btn pri" data-s>${I.level} Subir de nivel</button>`});
+ $('[data-c]',md.el).onclick=md.close;
+ $('[data-s]',md.el).onclick=()=>{ md.close(); let n=0; for(const c of list) if(levelUp(c)) n++;
+  toast(one?`${c0.name||'El personaje'} ahora es nivel ${c0.level}.`:`${n} personaje${n===1?'':'s'} subieron de nivel.`); render(true); };
+}
+/* Aviso en la ficha del dueño cuando subió de nivel (por ejemplo, porque lo subió el DM) */
+function lvlUpNotice(ch){ const u=ch&&ch.lvlUp; if(!u||!Camp.canEdit(ch)) return '';
+ return `<div class="lvl-note" role="status">${I.level}<div><b>¡Subiste a nivel ${u.to}!</b><div class="muted" style="font-size:.86rem">${u.by?esc(u.by)+' subió de nivel a tu personaje. ':''}Los PG y la competencia ya están al día. Revisá lo nuevo de tu clase${u.to===4||u.to===8||u.to===12||u.to===16||u.to===19?' (en este nivel ganás una dote o mejora de característica)':''}${u.to===3?' (en nivel 3 elegís subclase)':''}.</div></div><button class="btn sm" data-lvlok>Entendido</button></div>`; }
+document.addEventListener('click',e=>{ const b=e.target.closest('[data-lvlok]'); if(!b) return; const ch=Store.data.characters[FICHA.id]; if(!ch) return; delete ch.lvlUp; ch.lvlUp=null; Store.put('characters',ch); b.closest('.lvl-note')?.remove(); });

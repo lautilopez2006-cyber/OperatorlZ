@@ -6,7 +6,7 @@ KINDS.item='Objeto'; KINDS.sec='Sección';
 const WIKI={mon:[],spl:[],itm:[],sec:[],feat:[],ready:false,
  async load(){ const d=await IDB.get('all','wiki'); if(d){ this.mon=d.mon||[]; this.spl=d.spl||[]; this.itm=d.itm||[]; this.sec=d.sec||[]; this.feat=d.feat||[]; } this.ready=true; this.reindex(); },
  save(){ this.reindex(); return IDB.set('all',{mon:this.mon,spl:this.spl,itm:this.itm,sec:this.sec,feat:this.feat},'wiki'); },
- reindex(){ const ens=l=>new Set(l.map(x=>norm(x.en||x.name))); this.monEn=ens(this.mon); this.splEn=ens(this.spl); this.itmEn=ens(this.itm); this.featEn=ens(this.feat);
+ reindex(){ this.v=(this.v||0)+1; const ens=l=>new Set(l.map(x=>norm(x.en||x.name))); this.monEn=ens(this.mon); this.splEn=ens(this.spl); this.itmEn=ens(this.itm); this.featEn=ens(this.feat);
   this.secBy={}; for(const s of this.sec){ (this.secBy[s.kind+':'+norm(s.match||s.name)]=this.secBy[s.kind+':'+norm(s.match||s.name)]||[]).push(s); } },
  count(){ return this.mon.length+this.spl.length+this.itm.length+this.sec.length+this.feat.length; },
  drop(manId){ for(const k of ['mon','spl','itm','sec','feat']) this[k]=this[k].filter(x=>x.man!==manId); }
@@ -256,7 +256,15 @@ async function wikiImportAll(ui){
 
 /* ---------- Integración con la wiki ---------- */
 allMonsterEntries=function(){ return [...allMonsters(),...WIKI.mon,...MONSTER_CAT.filter(x=>!WIKI.monEn||!WIKI.monEn.has(norm(x.en)))]; };
-allSpells=function(){ return [...SPELLS,...WIKI.spl.filter(x=>!SPELLS.some(s=>norm(s.en)===norm(x.en))),...SPELL_CAT.filter(x=>!WIKI.splEn||!WIKI.splEn.has(norm(x.en)))]; };
+/* La lista completa de conjuros se arma una sola vez y se rehace solo si cambian los manuales importados
+   (antes se recalculaba en cada toque y tardaba más de medio segundo). */
+const SPLC={key:'',list:[],byName:new Map()};
+allSpells=function(){ const key=WIKI.spl.length+':'+SPELL_CAT.length+':'+(WIKI.v||0);
+ if(SPLC.key!==key){ const base=new Set(SPELLS.map(s=>norm(s.en)));
+  SPLC.list=[...SPELLS,...WIKI.spl.filter(x=>!base.has(norm(x.en))),...SPELL_CAT.filter(x=>!WIKI.splEn||!WIKI.splEn.has(norm(x.en)))];
+  SPLC.byName=new Map(); for(const s of SPLC.list) if(!SPLC.byName.has(s.name)) SPLC.byName.set(s.name,s); SPLC.key=key; }
+ return SPLC.list; };
+spellByName=n=>{ allSpells(); return SPLC.byName.get(n); };
 allFeats=function(){ return [...FEATS.filter(f=>!WIKI.featEn||!WIKI.featEn.has(norm(f.en||f.name))||f.source!=='SRD'),...WIKI.feat,...Store.list('feats')]; };
 function allItems(){ return [...ITEMS,...WIKI.itm]; }
 const _findEntry=findEntry;

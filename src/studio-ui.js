@@ -30,9 +30,9 @@ function stChildFor(level,kind){ if((level==='nacional'||level==='global')&&['ci
  if(level==='ciudad') return ['mazmorra','cueva'].includes(kind)?'mazmorra':'minimo'; if(level==='nacional'&&['mazmorra','cueva','ruina'].includes(kind)) return 'mazmorra'; return {global:'nacional',nacional:'minimo'}[level]||null; }
 
 /* ---------- Galería ---------- */
-function studioGallery(v){ v.className='view'; const lvF=SB.gal||'todos'; const all=Store.list('maps').filter(m=>(m.plane||'material')===curPlane);
+function studioGallery(v){ v.className='view'; const lvF=SB.gal||'todos'; const all=Store.list('maps');
  const list=all.filter(m=>lvF==='todos'||m.level===lvF).sort((a,b)=>(b.updated||0)-(a.updated||0));
- v.innerHTML=`<div class="wrap stg"><div class="stg-head"><div><span class="eyebrow">${esc(planeById(curPlane).name)}</span><h1 class="h1">Estudio de mapas</h1><p class="muted">Pinta continentes, reinos, ciudades, campos de batalla y mazmorras con capas, pinceles de textura, costas automáticas, objetos ilustrados, formas por nodos, filtros y notas para el DM.</p></div>
+ v.innerHTML=`<div class="wrap stg"><div class="stg-head"><div><span class="eyebrow">Mapas</span><h1 class="h1">Estudio de mapas</h1><p class="muted">Pinta continentes, reinos, ciudades, campos de batalla y mazmorras con capas, pinceles de textura, costas automáticas, objetos ilustrados, formas por nodos, filtros y notas para el DM.</p></div>
   <div class="row" style="gap:8px"><label class="btn" title="Abrir un proyecto .mapa.json">${I.upload} Importar<input type="file" id="stImp" accept=".json,application/json" hidden></label><button class="btn pri" id="stNew">${I.plus} Nuevo mapa</button></div></div>
   <div class="row" style="gap:6px;margin:6px 0 18px">${[['todos','Todos'],...LVL_ORDER.map(k=>[k,SLV[k].n])].map(([k,n])=>`<span class="chip ${lvF===k?'on':''}" data-gl="${k}">${n} <small class="muted">${k==='todos'?all.length:all.filter(m=>m.level===k).length}</small></span>`).join('')}</div>
   <div class="stg-grid">${`<button class="stg-card stg-new" id="stNew2"><span>${I.plus}</span><b>Nuevo mapa</b><small>Global, nacional, ciudad, mínimo o mazmorra</small></button>`+list.map(m=>`<div class="stg-card" data-open="${m.id}" tabindex="0">
@@ -51,11 +51,11 @@ function newStudioMap(parent,fromPin){ const lv0=parent?(stChildFor(parent.level
  const md=modal({title:'Nuevo mapa',body:`<div class="st-lvcards">${LVL_ORDER.map(k=>{ const l=SLV[k]; return `<label class="st-lvc"><input type="radio" name="level" value="${k}" ${k===lv0?'checked':''}><span><b>${l.n}</b><small>${l.desc}</small></span></label>`; }).join('')}</div>
   <div class="grid2">${fld('Nombre','name',fromPin?.name||'')}${sel('Tamaño','size','m',[['s','Pequeño'],['m','Mediano'],['l','Grande']])}</div>
   <div class="grid2">${sel('Empezar con','start','gen',[['gen','Un terreno generado (recomendado)'],['blank','Lienzo en blanco']])}${sel('Fondo','bg','auto',[['auto','Según el nivel'],...Object.entries(BGS).map(([k,b])=>[k,b.n])])}</div>
-  <p class="muted" style="margin:0;font-size:.86rem">Se crea en ${esc(planeById(curPlane).name)}. Todo se puede repintar después.</p>`,
+  <p class="muted" style="margin:0;font-size:.86rem">Todo se puede repintar después.</p>`,
   foot:`<button class="btn" data-c>Cancelar</button><button class="btn pri" data-s>${I.plus} Crear mapa</button>`});
  $('[data-c]',md.el).onclick=md.close;
  $('[data-s]',md.el).onclick=async()=>{ const f=vals(md.el), level=$('input[name=level]:checked',md.el).value, L=SLV[level], k={s:.7,m:1,l:1.35}[f.size]||1;
-  const m=ensureV3({id:'map-'+uid(),v:2,name:f.name||({global:'Mundo conocido',nacional:'Nueva región',ciudad:'Nueva ciudad',minimo:'Nuevo encuentro',mazmorra:'Nueva mazmorra'}[level]),level,plane:curPlane,w:Math.round(L.W*k),h:Math.round(L.H*k),bg:f.bg==='auto'?L.bg:f.bg,
+  const m=ensureV3({id:'map-'+uid(),v:2,name:f.name||({global:'Mundo conocido',nacional:'Nueva región',ciudad:'Nueva ciudad',minimo:'Nuevo encuentro',mazmorra:'Nueva mazmorra'}[level]),level,plane:'material',w:Math.round(L.W*k),h:Math.round(L.H*k),bg:f.bg==='auto'?L.bg:f.bg,
    grid:{on:true,type:L.grid.type,size:L.grid.size,op:L.grid.op},scale:L.scale,unit:L.unit,fx:{look:'natural',vig:.35,paper:level==='global'?.25:0,frame:level==='global'?'ornado':'none',dark:level==='mazmorra'?.5:0},layers:{},parent:parent?.id||null,created:Date.now()});
   if(!L.side){ m.w=Math.round(m.w/L.grid.size)*L.grid.size; m.h=Math.round(m.h/L.grid.size)*L.grid.size; }
   md.close(); SD.map=m; newTerrain(m); if(f.start==='gen') await stGenerate(m,true); else if(!L.side) fillAll(LVK(m).tex);
@@ -579,7 +579,7 @@ function bindPanel(pb){ const m=SD.map, sv=()=>sbSave(), S=SD.sel, one=S.length=
  $('#gOn',pb)?.addEventListener('change',e=>gs('on',e.target.checked)); bindSeg('gType',v=>gs('type',v),pb); bindSlider('gSize',v=>gs('size',v),v=>v+' px',pb); bindSlider('gLw',v=>gs('lw',v),v=>v,pb); bindSlider('gOp',v=>gs('op',v),v=>Math.round(v*100)+'%',pb);
  bindSlider('gOx',v=>gs('ox',v),v=>v,pb); bindSlider('gOy',v=>gs('oy',v),v=>v,pb); $('#gCol',pb)?.addEventListener('input',e=>gs('color',e.target.value)); $('#gSnap',pb)?.addEventListener('change',e=>{ gs('snap',e.target.checked); $('#stSnap')?.classList.toggle('on',G.snap); });
  $('#gScale',pb)?.addEventListener('change',e=>{ m.scale=+e.target.value||1; saveDoc(); status(); }); $('#gUnit',pb)?.addEventListener('change',e=>{ m.unit=e.target.value; saveDoc(); status(); });
- $('#mPlane',pb)?.addEventListener('change',e=>{ m.plane=e.target.value; saveDoc(0); toast(`Mapa movido a ${planeById(e.target.value).name}.`); draw(); stPanel(); });
+ $('#mPlane',pb)?.addEventListener('change',e=>{ m.plane=e.target.value; saveDoc(0); toast(`Ambiente del mapa: ${planeById(e.target.value).name}.`); draw(); stPanel(); });
  $('#mResize',pb)?.addEventListener('click',resizeDialog); $('#mJson',pb)?.addEventListener('click',exportProject);
  $('#mGen',pb)?.addEventListener('click',()=>confirmBox('¿Generar un terreno nuevo? Reemplaza la tierra, los objetos y los textos (puedes deshacerlo).',async()=>{ const b=vecSnap(); const keep=mkC(m.w,m.h); keep.getContext('2d').drawImage(SD.terr,0,0);
   await stGenerate(m,false); pushTerrUndo(0,0,m.w,m.h,keep,m.L.find(l=>l.land).id,'Generar terreno'); vecCommit(b,'Generar objetos'); computeCoast(); rDirty(m.L.find(l=>l.land).id); stPanel(); },'Generar'));
@@ -614,8 +614,10 @@ function exportDialog(){ const m=SD.map, L=Math.max(m.w,m.h), opts=[[.5,'Media']
   ${sel('Formato','fmt','png',[['png','PNG (con transparencia)'],['jpg','JPG (más liviano)']])}
   <label class="st-check"><input type="checkbox" name="grid" ${m.grid.on?'checked':''}> Incluir la cuadrícula (desmárcala para Foundry o Roll20)</label>
   <label class="st-check"><input type="checkbox" name="notes"> Incluir las notas públicas (las de DM nunca salen)</label>
-  <p class="muted" style="margin:0;font-size:.84rem">También puedes guardar el proyecto completo como .json desde Estilo para abrirlo en otro dispositivo.</p>`,foot:`<button class="btn" data-c>Cancelar</button><button class="btn pri" data-s>${I.down} Exportar</button>`});
- $('[data-c]',md.el).onclick=md.close; $('[data-s]',md.el).onclick=()=>{ const v=vals(md.el); md.close(); stExport({scale:+v.sc||1,fmt:v.fmt,grid:$('[name=grid]',md.el).checked,notes:$('[name=notes]',md.el).checked}); }; }
+  <p class="muted" style="margin:0;font-size:.84rem">También puedes guardar el proyecto completo como .json desde Estilo para abrirlo en otro dispositivo.</p>`,foot:`<button class="btn" data-c>Cancelar</button>${Auth.on&&Auth.dmCamps().length?`<button class="btn" data-sh>${I.flag} Compartir con la campaña</button>`:''}<button class="btn pri" data-s>${I.down} Exportar</button>`});
+ const opt=()=>{ const v=vals(md.el); return {scale:+v.sc||1,fmt:v.fmt,grid:$('[name=grid]',md.el).checked,notes:$('[name=notes]',md.el).checked}; };
+ $('[data-c]',md.el).onclick=md.close; $('[data-s]',md.el).onclick=()=>{ const o=opt(); md.close(); stExport(o); };
+ const sh=$('[data-sh]',md.el); if(sh) sh.onclick=()=>{ const o=opt(); md.close(); stExport(Object.assign(o,{fmt:'jpg',share:true})); }; }
 
 /* ---------- Mapas clásicos ---------- */
 ROUTES.mapas.s='Mundos, regiones, ciudades, batallas y mazmorras';

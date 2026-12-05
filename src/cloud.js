@@ -32,7 +32,10 @@ const Camp={
   return (ch.owner||me)===me&&ch.party!==false&&!this.active; },
  isMine(ch){ if(!Auth.on) return false; const me=Auth.user.id; if((ch.owner||me)!==me) return false;
   if(ch.camp){ const c=Auth.camp(ch.camp); return !c||c.role==='player'; } return ch.party===false; },
- canEdit(ch){ if(!Auth.on) return true; if(ch._lvl==='sum') return false; const me=Auth.user.id; if((ch.owner||me)===me) return true; const c=ch.camp&&Auth.camp(ch.camp); return !!c&&c.role==='dm'; }
+ /* Solo el dueño edita su ficha. El DM ve las de sus jugadores, pero no las cambia (salvo subirlas de nivel) */
+ canEdit(ch){ if(!Auth.on) return true; if(ch._lvl==='sum') return false; const me=Auth.user.id; return (ch.owner||me)===me; },
+ isDMOf(ch){ if(!Auth.on||!ch.camp) return false; const c=Auth.camp(ch.camp); return !!c&&c.role==='dm'; },
+ canLevel(ch){ return this.canEdit(ch)||this.isDMOf(ch); }
 };
 
 const SYNC_COLS=COLS.filter(c=>c!=='characters');
@@ -114,6 +117,7 @@ const Sync={
     Store.data.characters[ch.id]=Object.assign({},ch.data,mine,meta,{updated:loc.updated}); this.base[ch.id]=Object.assign({},ch.data,{camp:ch.camp||null}); changed.add('characters'); continue; }
    Store.data.characters[ch.id]=Object.assign({},ch.data,meta); if(ch.lvl==='full') this.base[ch.id]=this.strip(Store.data.characters[ch.id]); changed.add('characters'); }
   for(const b of r.blobs||[]) this.remoteB[b.k]=b;
+  if(r.citems&&r.citems.length&&typeof CampShare!=='undefined'&&CampShare.apply(r.citems,full)) changed.add('citems');
   if(r.camps){ const s=this.sig(r.camps); const was=this.campSig; Auth.camps=r.camps; Auth.save(); if(s!==was){ this.campSig=s; if(!full&&this.firstDone) this.charFull=true; Auth.emit(); } }
   this.seq=r.seq; this.persist(); this.persistBase();
   for(const c of changed){ if(SYNC_COLS.includes(c)||c==='characters') lsSet('oz:'+c,Store.data[c]); Store.emit(c,'remote'); }
@@ -210,7 +214,7 @@ const Blobs={
  newer(key){ const rb=Sync.remoteB[key]; return rb&&!rb.del&&rb.updated>(Sync.bmeta[key]||0); },
  pullNewer(){ for(const [key,rb] of Object.entries(Sync.remoteB)){
    if(rb.del){ if(Sync.bmeta[key]&&rb.updated>=Sync.bmeta[key]){ const i=key.indexOf(':'); _idbDel(key.slice(i+1),key.slice(0,i)); delete Sync.bmeta[key]; } continue; }
-   if(key.startsWith('pdfs:')) continue;
+   if(key.startsWith('pdfs:')||key.startsWith('cf:')) continue;
    if(this.newer(key)&&!this.q.has(key)) this.q.set(key,{op:'get'}); }
   lsSet(Sync.k('bmeta'),Sync.bmeta); this.run(); },
  async uploadLocal(){ try{ const db=await IDB.open();

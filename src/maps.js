@@ -234,10 +234,10 @@ function info(cell){ const el=$('#minfo'); if(!el||!Ed.map) return; const m=Ed.m
  el.textContent=`${colName(cell.x)}${cell.y+1} · ${t?t.name:'—'}${rg?' · '+rg.name:''}`; }
 function openMap(id,first){
  const m=id&&Store.get('maps',id);
- if(m&&(m.plane||'material')!==curPlane) { MS.open=null; return openMap(null); }
+
  MS.open=m?m.id:null; Ed.map=m||null; Ed.undo=[]; Ed.sel=null; Ed.ruler=null; closePop();
  if(m){ MS.level=m.level; if(!m.r||m.r.length!==m.w*m.h) m.r='.'.repeat(m.w*m.h); m.regions=m.regions||[]; rebuildTerrain(); rebuildRegions(); setTimeout(fitView,first?30:0); info({x:-1,y:-1}); }
- const em=$('#mempty'); if(em) em.innerHTML=m?'':`<div style="position:absolute;inset:0;display:grid;place-items:center;padding:20px"><div class="empty" style="max-width:420px;background:var(--panel)"><div class="h3">${Store.list('maps').some(x=>(x.plane||'material')===curPlane&&x.level===MS.level)?'Elige un mapa de la lista':'Crea tu primer mapa '+LEVELS[MS.level].name.toLowerCase()}</div>${LEVELS[MS.level].desc}. Cada mapa pertenece al plano activo: ${esc(planeById(curPlane).name)}.<div style="margin-top:12px"><button class="btn pri" id="mnew2">${I.plus} Nuevo mapa ${LEVELS[MS.level].name.toLowerCase()}</button></div></div></div>`;
+ const em=$('#mempty'); if(em) em.innerHTML=m?'':`<div style="position:absolute;inset:0;display:grid;place-items:center;padding:20px"><div class="empty" style="max-width:420px;background:var(--panel)"><div class="h3">${Store.list('maps').some(x=>x.level===MS.level)?'Elige un mapa de la lista':'Crea tu primer mapa '+LEVELS[MS.level].name.toLowerCase()}</div>${LEVELS[MS.level].desc}.<div style="margin-top:12px"><button class="btn pri" id="mnew2">${I.plus} Nuevo mapa ${LEVELS[MS.level].name.toLowerCase()}</button></div></div></div>`;
  $('#mnew2')?.addEventListener('click',()=>newMapDialog());
  crumbs(); sideRender(); requestDraw();
 }
@@ -247,9 +247,9 @@ function thumb(m){ const cv=document.createElement('canvas'); cv.width=m.w; cv.h
  for(let i=0;i<m.w*m.h;i++){ const d=T[m.t[i]]; const n=parseInt((d?d.c:'#000000').slice(1),16); img.data[i*4]=n>>16; img.data[i*4+1]=n>>8&255; img.data[i*4+2]=n&255; img.data[i*4+3]=255; } c.putImageData(img,0,0); return cv.toDataURL(); }
 function sideRender(){
  const s=$('#mside'); if(!s) return; const m=Ed.map, lv=MS.level;
- const maps=Store.list('maps').filter(x=>(x.plane||'material')===curPlane&&x.level===lv).sort((a,b)=>a.name.localeCompare(b.name));
+ const maps=Store.list('maps').filter(x=>x.level===lv).sort((a,b)=>a.name.localeCompare(b.name));
  const tools=[['mover','Mover',I.hand,'V'],['pincel','Pincel',I.brush,'B'],['rellenar','Rellenar',I.fill,'F'],['region','Región',I.region,'R'],['etiqueta','Texto',I.label,'T'],['marcador','Lugar',I.pin,'M'],['regla','Regla',I.ruler,'G']];
- s.innerHTML=`<div><span class="eyebrow">${esc(planeById(curPlane).name)}</span><div class="lvl-tabs" style="margin-top:6px">${Object.entries(LEVELS).map(([k,l])=>`<button data-lv="${k}" class="${k===lv?'on':''}">${l.name}</button>`).join('')}</div></div>
+ s.innerHTML=`<div><span class="eyebrow">Mapas</span><div class="lvl-tabs" style="margin-top:6px">${Object.entries(LEVELS).map(([k,l])=>`<button data-lv="${k}" class="${k===lv?'on':''}">${l.name}</button>`).join('')}</div></div>
  <div class="maplist">${maps.map(x=>`<div class="li ${x.id===MS.open?'on':''}" data-open="${x.id}"><img alt="" src="${thumb(x)}" style="width:44px;height:28px;border-radius:4px;image-rendering:pixelated;object-fit:cover;flex:none"><span class="nm">${esc(x.name)}</span>${x.parent?'<span class="tag">sub</span>':''}</div>`).join('')||'<small class="muted">No hay mapas de este nivel en este plano.</small>'}
   <button class="btn sm" id="mnew" style="margin-top:4px">${I.plus} Nuevo mapa ${LEVELS[lv].name.toLowerCase()}</button></div>
  ${m?`<div><span class="eyebrow">Herramientas</span><div class="tools" style="margin-top:6px">${tools.map(t=>`<button class="tool ${MS.tool===t[0]?'on':''}" data-tool="${t[0]}" title="${t[1]} (${t[3]})">${t[2]}${t[1]}</button>`).join('')}<button class="tool" id="mundo2" title="Deshacer (Ctrl+Z)">${I.undo}Deshacer</button></div></div>
@@ -287,7 +287,7 @@ function sideRender(){
  const nm=$('#mname',s); if(nm) nm.oninput=e=>{ Ed.map.name=e.target.value||'Sin nombre'; saveMap(); crumbs(); };
  $('#mscale',s)?.addEventListener('change',e=>{ Ed.map.scale=Number(e.target.value)||1; saveMap(); info({x:-1,y:-1}); });
  $('#munit',s)?.addEventListener('change',e=>{ Ed.map.unit=e.target.value; saveMap(); info({x:-1,y:-1}); });
- $('#mplane',s)?.addEventListener('change',e=>{ Ed.map.plane=e.target.value; saveMap(0); toast(`Mapa movido a ${planeById(e.target.value).name}.`); openMap(null); counts(); });
+ $('#mplane',s)?.addEventListener('change',e=>{ Ed.map.plane=e.target.value; saveMap(0); toast(`Ambiente del mapa: ${planeById(e.target.value).name}.`); openMap(null); counts(); });
  $$('[data-rn]',s).forEach(i=>i.oninput=()=>{ Ed.map.regions[+i.dataset.rn].name=i.value; rebuildRegions(); saveMap(); requestDraw(); });
 }
 function resizeMap(w,h){ const m=Ed.map; pushUndo(); const base=LEVELS[m.level].base; let t='',r='';
@@ -296,14 +296,14 @@ function resizeMap(w,h){ const m=Ed.map; pushUndo(); const base=LEVELS[m.level].
  rebuildTerrain(); rebuildRegions(); saveMap(); fitView(); sideRender(); }
 function newMapDialog(parent,fromMarker){
  const lv=parent?childFor(parent.level,fromMarker&&fromMarker.kind):MS.level, L=LEVELS[lv];
- const md=modal({title:'Nuevo mapa '+L.name.toLowerCase(),body:`<p class="muted" style="margin:0">${L.desc}. Se crea en ${esc(planeById(curPlane).name)}.</p>
+ const md=modal({title:'Nuevo mapa '+L.name.toLowerCase(),body:`<p class="muted" style="margin:0">${L.desc}.</p>
   <div class="grid2">${fld('Nombre','name',fromMarker?.name||(lv==='global'?'Mundo conocido':lv==='nacional'?'Nueva región':lv==='mazmorra'?'Nueva mazmorra':'Nuevo pueblo'))}${sel('Nivel','level',lv,Object.entries(LEVELS).map(([k,l])=>[k,l.name]))}</div>
   <div class="grid3">${fld('Ancho (casillas)','w',L.w,'number','min="8" max="120"')}${fld('Alto (casillas)','h',L.h,'number','min="8" max="120"')}${fld(`Escala (${L.unit} por casilla)`,'scale',L.scale,'number','step="0.1" min="0.1"')}</div>
   <label class="chip" style="cursor:pointer;width:max-content"><input type="checkbox" name="gen" checked> ${lv==='mazmorra'?'Generar salas y pasillos para empezar':lv==='minimo'?'Generar un pueblo para empezar':'Generar terreno procedural para empezar'}</label>`,
   foot:`<button class="btn" data-c>Cancelar</button><button class="btn pri" data-s>${I.plus} Crear</button>`});
  $('[data-c]',md.el).onclick=md.close;
  $('[data-s]',md.el).onclick=()=>{ const f=vals(md.el); const level=f.level; const w=clamp(f.w||LEVELS[level].w,8,120), h=clamp(f.h||LEVELS[level].h,8,120);
-  const m={id:'map-'+uid(),name:f.name||'Mapa',level,plane:curPlane,w,h,scale:f.scale||LEVELS[level].scale,unit:LEVELS[level].unit,t:LEVELS[level].base.repeat(w*h),r:'.'.repeat(w*h),regions:[],labels:[],markers:[],parent:parent?.id||null,created:Date.now()};
+  const m={id:'map-'+uid(),name:f.name||'Mapa',level,plane:'material',w,h,scale:f.scale||LEVELS[level].scale,unit:LEVELS[level].unit,t:LEVELS[level].base.repeat(w*h),r:'.'.repeat(w*h),regions:[],labels:[],markers:[],parent:parent?.id||null,created:Date.now()};
   if(f.gen) m.t=generateTerrain(m,(Math.random()*1e6)|0);
   Store.put('maps',m); if(fromMarker&&parent){ fromMarker.link=m.id; Store.put('maps',parent); } md.close(); MS.level=level; if(Ed.map) saveMap(0); openMap(m.id); toast(`Mapa "${m.name}" creado.`); counts(); };
 }

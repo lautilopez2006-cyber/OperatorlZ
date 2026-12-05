@@ -46,7 +46,7 @@ function shell(){
     <div class="ttl"><h1 id="ttl"></h1><div class="sub" id="sub"></div></div>
     <div class="gsearch" id="gs">${I.search.replace('<svg','<svg class="ico"')}<input id="gq" placeholder="Buscar monstruos, hechizos, reglas, PNJ…" autocomplete="off" aria-label="Buscar en todo"><kbd>/</kbd></div>
     <div class="topbtns"><button class="icbtn" id="fsBtn" aria-label="Pantalla completa" title="Pantalla completa">${I.fs}</button>
-    <div class="plane-pick"><button class="plane-btn" id="planeBtn" aria-haspopup="true"><span class="plane-dot"></span><span class="pl-name" id="plName"></span></button></div></div>
+    </div>
    </header>
    <section class="view" id="view"></section>
   </div>
@@ -59,7 +59,7 @@ function shell(){
  const mq=matchMedia('(max-width:900px)'); const mb=()=>$('#menuBtn').style.display=mq.matches?'grid':'none'; mq.addEventListener('change',mb); mb();
  $('#menuBtn').onclick=$('#moreBtn').onclick=()=>$('#rail').classList.toggle('open');
  $('#rail').addEventListener('click',e=>{ if(e.target.closest('a')) $('#rail').classList.remove('open'); });
- $('#planeBtn').onclick=e=>{ e.stopPropagation(); planeMenu(); };
+
  $('#fab').onclick=diceTray;
  const fsb=$('#fsBtn'); if(!document.documentElement.requestFullscreen) fsb.hidden=true;
  fsb.onclick=async()=>{ try{ if(document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }catch(e){ toast('Este navegador no permite pantalla completa aquí. Prueba con F11.','bad'); } };
@@ -75,7 +75,7 @@ function shell(){
  Store.on((c,origin)=>{ counts(); if(origin==='remote'){ if(c==='settings'){ const p=(Store.docs.settings||{}).plane; if(p&&p!==curPlane) applyPlane(p,false); if(route==='mesa') refreshView('settings'); } else refreshView(c); } });
 }
 function counts(){
- const n={personajes:Store.list('characters').length,pnj:Store.list('npcs').length,mapas:Store.list('maps').filter(m=>(m.plane||'material')===curPlane).length,biblioteca:Store.list('manuals').length,bestiario:allMonsters().length+MONSTER_CAT.length,hechizos:SPELLS.length+SPELL_CAT.length,especies:SPECIES.length+SPECIES_CAT.length,dotes:allFeats().length,combate:(Store.docs.combat&&Store.docs.combat.list||[]).length||''};
+ const n={personajes:Store.list('characters').length,pnj:Store.list('npcs').length,mapas:Store.list('maps').length,biblioteca:Store.list('manuals').length,bestiario:allMonsters().length+MONSTER_CAT.length,hechizos:SPELLS.length+SPELL_CAT.length,especies:SPECIES.length+SPECIES_CAT.length,dotes:allFeats().length,combate:(Store.docs.combat&&Store.docs.combat.list||[]).length||''};
  $$('[data-cnt]').forEach(el=>el.textContent=n[el.dataset.cnt]??'');
 }
 function refreshView(c){ if(viewDeps.includes(c)&&!(document.activeElement&&$('#view').contains(document.activeElement)&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))) render(true); }
@@ -94,17 +94,11 @@ const go=r=>{ if(location.hash.slice(1)===r) render(); else location.hash=r; };
 document.addEventListener('click',e=>{ const g=e.target.closest('[data-go]'); if(g){ e.preventDefault(); go(g.dataset.go); } const p=e.target.closest('[data-plane-open]'); if(p){ e.stopPropagation(); planeMenu(); }
  const en=e.target.closest('[data-entry]'); if(en){ e.preventDefault(); const [k,id]=en.dataset.entry.split(':'); openEntry(k,id); } });
 
-function planeMenu(){
- const ex=$('.plane-menu'); if(ex){ ex.remove(); return; }
- const m=document.createElement('div'); m.className='plane-menu'; m.setAttribute('role','menu');
- m.innerHTML=`<div class="eyebrow" style="padding:6px 10px">Viajar a otro plano</div>`+PLANES.map(p=>`<button class="${p.id===curPlane?'on':''}" data-p="${p.id}" role="menuitem"><i style="background:${p.c};box-shadow:0 0 12px ${p.c}"></i><span>${p.name}</span><small>${p.sub}</small></button>`).join('');
- $('.plane-pick').append(m);
- m.onclick=e=>{ const b=e.target.closest('[data-p]'); if(!b) return; m.remove(); if(b.dataset.p!==curPlane) applyPlane(b.dataset.p,true,$('#planeBtn')); };
- setTimeout(()=>document.addEventListener('click',function off(ev){ if(!m.contains(ev.target)){ m.remove(); document.removeEventListener('click',off);} }),0);
-}
+/* Los planos ahora son temas visuales: se eligen en Ajustes */
+function planeMenu(){ settingsModal(); }
 function applyPlane(id,save=true,from){
  const p=planeById(id);
- const set=()=>{ curPlane=p.id; document.documentElement.dataset.plane=p.id; $('#plName').textContent=p.name; Ambient.set(p.fx,p.c); lsSet('oz:plane',p.id); render(true); counts(); };
+ const set=()=>{ curPlane=p.id; document.documentElement.dataset.plane=p.id; Ambient.set(p.fx,p.c); lsSet('oz:plane',p.id); render(true); counts(); };
  if(save){ const s=Object.assign({},Store.docs.settings||{},{plane:p.id}); Store.setDoc('settings',s,300); toast(`Has viajado a ${p.name}.`); }
  if(from&&!reduced){ const r=from.getBoundingClientRect(), po=$('#portal');
   po.style.setProperty('--px',(r.left+r.width/2)+'px'); po.style.setProperty('--py',(r.top+r.height/2)+'px'); po.style.setProperty('--pc',p.c);
@@ -149,6 +143,7 @@ function diceTray(){
 /* ===== Fuentes de la wiki ===== */
 const KINDS={monster:'Monstruo',spell:'Hechizo',species:'Especie',feat:'Dote',cond:'Condición',rule:'Regla',cls:'Clase'};
 function allSpells(){ return [...SPELLS,...SPELL_CAT]; }
+let spellByName=n=>allSpells().find(s=>s.name===n);
 function allSpecies(){ return [...SPECIES,...SPECIES_CAT]; }
 function allMonsterEntries(){ return [...allMonsters(),...MONSTER_CAT]; }
 function findEntry(k,id){
@@ -340,18 +335,18 @@ function vMesa(v){
  const c=Store.docs.combat; const inCombat=c&&c.list&&c.list.length;
  v.innerHTML=`<div class="wrap">
  <div class="hero" style="--i:0">
-  <div class="panel glow plane-banner"><span class="sigil" aria-hidden="true">${SIGIL}</span><span class="eyebrow">Plano activo</span><h2 class="h1">${esc(pl.name)}</h2><p class="muted" style="margin:0 0 12px;max-width:52ch">${esc(pl.sub)} Los mapas que ves y creas pertenecen a este plano.</p>
-   <div class="row"><button class="btn" data-plane-open>${I.portal} Cambiar de plano</button>${inCombat?`<button class="btn pri" data-go="combate">${I.swords} Volver al combate · ronda ${c.round}</button>`:''}</div></div>
+  <div class="panel glow plane-banner"><span class="sigil" aria-hidden="true">${SIGIL}</span><span class="eyebrow">Tu mesa</span><h2 class="h1">${esc((Auth.on&&Camp.active&&campName(Camp.active))||'OperatorlZ')}</h2><p class="muted" style="margin:0 0 12px;max-width:52ch">${cur?`Sesión ${cur.n||sess.length}${cur.title?' · '+esc(cur.title):''}.`:'Todo lo de tu partida en un solo lugar.'} ${pcs.length?`${pcs.length} aventurero${pcs.length===1?'':'s'} en el grupo.`:''}</p>
+   <div class="row"><button class="btn" data-go="personajes">${I.users} Personajes</button>${inCombat?`<button class="btn pri" data-go="combate">${I.swords} Volver al combate · ronda ${c.round}</button>`:''}</div></div>
   <div class="panel"><span class="eyebrow">Acceso rápido</span><div class="quick" style="margin-top:12px">
    <button class="qa" data-go="combate">${I.swords}<span><b>Combate</b><small>Iniciativa y PG</small></span></button>
    <button class="qa" id="qa20">${I.d20}<span><b>Tirar d20</b><small>O usa la tecla D</small></span></button>
    <button class="qa" id="qaNpc">${I.mask}<span><b>PNJ al azar</b><small>Nombre, manía y secreto</small></span></button>
    <button class="qa" id="qaFind">${I.search}<span><b>Buscar regla</b><small>Monstruos, hechizos…</small></span></button>
-   <button class="qa" data-go="mapas">${I.map}<span><b>Mapas</b><small>${esc(pl.name)}</small></span></button>
+   <button class="qa" data-go="mapas">${I.map}<span><b>Mapas</b><small>Estudio y editor</small></span></button>
    <button class="qa" data-go="biblioteca">${I.book}<span><b>Manuales</b><small>Busca en tus PDF</small></span></button></div></div>
  </div>
  <div class="panel" style="--i:1"><div class="phead"><h3 class="h2">El grupo</h3><div class="row"><button class="btn sm" id="toCombat">${I.swords} Al combate</button><button class="btn sm" data-go="personajes">${I.users} Gestionar</button></div></div>
-  ${pcs.length?`<div class="party">${pcs.map(p=>{ const pct=p.max?clamp((p.hp??p.max)/p.max*100,0,100):100; return `<div class="pc" data-pc="${p.id}"><div class="av" style="background:${esc(p.color||'#d6a44c')}">${esc((p.name||'?')[0])}</div><div style="flex:1;min-width:0"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</div><div class="muted mono" style="font-size:.76rem">${esc(p.cls||'')} ${p.level||''} · CA ${p.ac||'—'} · PP ${p.pp||10+mod(p.wis)}</div><div class="hpbar"><i style="width:${pct}%;background:${pct<30?'var(--bad)':pct<60?'var(--warn)':'var(--ok)'}"></i></div></div></div>`; }).join('')}</div>`
+  ${pcs.length?`<div class="party">${pcs.map(p=>{ const pct=p.max?clamp((p.hp??p.max)/p.max*100,0,100):100; return `<div class="pc" data-pc="${p.id}"><div class="av" style="background:${esc(p.color||'#d6a44c')}">${avIn(p)}</div><div style="flex:1;min-width:0"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</div><div class="muted mono" style="font-size:.76rem">${esc(p.cls||'')} ${p.level||''} · CA ${p.ac||'—'} · PP ${p.pp||10+mod(p.wis)}</div><div class="hpbar"><i style="width:${pct}%;background:${pct<30?'var(--bad)':pct<60?'var(--warn)':'var(--ok)'}"></i></div></div></div>`; }).join('')}</div>`
   :`<div class="empty"><div class="h3">Todavía no hay personajes</div>Agrégalos para ver sus PG, CA y Percepción pasiva de un vistazo.<div style="margin-top:12px"><button class="btn pri" data-go="personajes">${I.plus} Agregar personaje</button></div></div>`}
  </div>
  <div class="cols2" style="--i:2">

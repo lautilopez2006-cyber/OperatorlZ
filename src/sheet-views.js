@@ -11,14 +11,16 @@ vFicha=function(v){
  let mode=['editar','jugar','hoja'].includes(sub)?sub:pm?'hoja':lsGet('oz:sheetMode:'+ch.id,ed?'editar':'jugar');
  if(!ed&&mode==='editar') mode='jugar';
  if(!pm) lsSet('oz:sheetMode:'+ch.id,mode);
- if(mode==='editar'){ _vFichaEdit(v); const act=$('.sh-act',v); if(act) act.insertAdjacentHTML('afterbegin',modeSeg(ch,mode,ed)); return; }
+ if(mode==='editar'){ _vFichaEdit(v); const act=$('.sh-act',v); if(act){ act.insertAdjacentHTML('afterbegin',modeSeg(ch,mode,ed)); act.insertAdjacentHTML('beforeend',lvlBtn(ch)); act.closest('.panel')?.insertAdjacentHTML('afterend',lvlUpNotice(ch)); } return; }
  if(migrateChar(ch)&&ed){ applyDerived(ch,charRules(ch)); Store.put('characters',ch); }
  const R=charRules(ch); applyDerived(ch,R);
  if(mode==='jugar') vPlay(v,ch,R,ed); else vClassic(v,ch,R,ed);
 };
+const lvlBtn=ch=>Camp.canLevel(ch)&&(Number(ch.level)||1)<20?`<button class="btn sm" data-lvlup title="Sube un nivel y recalcula PG y competencia">${I.level} Subir de nivel</button>`:'';
+document.addEventListener('click',e=>{ if(e.target.closest('[data-lvlup]')) levelUpAsk([Store.data.characters[FICHA.id]]); });
 const rollB=(expr,label,txt,cls='')=>`<b class="roll ${cls}" data-roll="${esc(expr)}" data-label="${esc(label)}">${txt}</b>`;
 const d20=n=>'1d20'+(n>=0?'+':'')+n;
-function spellOf(n){ return allSpells().find(s=>s.name===n)||{name:n}; }
+function spellOf(n){ return spellByName(n)||{name:n}; }
 function attackRows(ch,R){ const out=[];
  for(const e of ch.weapons||[]){ const x=weaponLines(ch,R,e); if(!x) continue; const name=e.n||x.w.name;
   x.lines.forEach((l,i)=>out.push({name,sub:i===0?'':l.title.replace(/\s*\(.*$/,'').replace('Bajo el efecto de ','').replace(/ \/ Shillelagh/,''),title:l.title,atk:l.atk,dmg:l.dmg,type:l.type,first:i===0,notes:i===0?x.notes:[]})); }
@@ -28,9 +30,9 @@ function attackRows(ch,R){ const out=[];
  return out; }
 function sheetHeadView(ch,R,mode,ed){
  const camp=ch.camp&&Auth.camp(ch.camp), isDM=camp&&camp.role==='dm', back=Camp.isMine(ch)?'jugador':'personajes';
- return `<div class="panel sh-head pv-head"><button class="btn ghost icon" data-go="${back}" aria-label="Volver">${I.back}</button><div class="av sh-av" style="background:${esc(ch.color||'#d6a44c')}">${esc((ch.name||'?')[0])}</div>
+ return `<div class="panel sh-head pv-head"><button class="btn ghost icon" data-go="${back}" aria-label="Volver">${I.back}</button><div class="av sh-av" style="background:${esc(ch.color||'#d6a44c')}">${avIn(ch)}</div>
   <div class="sh-id"><h2 class="pv-name">${esc(ch.name||'Sin nombre')}${ch.nick?` <small>“${esc(ch.nick)}”</small>`:''}</h2><div class="sh-meta"><span>${esc([ch.species,R.cl&&`${ch.cls} ${R.L}${ch.sub?' · '+ch.sub:''}`,ch.bg].filter(Boolean).join(' · '))}</span>${ownerLabel(ch)?`<span>${I.user} ${esc(ownerLabel(ch))}</span>`:''}${camp?`<span>${I.flag} ${esc(camp.name)}${isDM?' · sos el DM':''}</span>`:''}</div></div>
-  <div class="sh-act">${modeSeg(ch,mode,ed)}<button class="btn sm" data-go="ficha/${ch.id}/lore">${I.book} Lore</button>${mode==='hoja'?`<button class="btn sm" id="csPdf">${I.download||''} Descargar PDF</button>`:''}${(isDM||Camp.isParty(ch))&&mode==='jugar'?`<button class="btn sm" id="shCombat">${I.swords} Al combate</button>`:''}</div></div>`;
+  <div class="sh-act">${modeSeg(ch,mode,ed)}<button class="btn sm" data-go="ficha/${ch.id}/lore">${I.book} Lore</button>${mode==='hoja'?`<button class="btn sm" id="csPdf">${I.download||''} Descargar PDF</button>`:''}${(isDM||Camp.isParty(ch))&&mode==='jugar'?`<button class="btn sm" id="shCombat">${I.swords} Al combate</button>`:''}${lvlBtn(ch)}</div></div>${lvlUpNotice(ch)}`;
 }
 
 /* ---------- Jugar: guía compacta para la mesa ---------- */
