@@ -797,3 +797,16 @@ textarea.flash{box-shadow:0 0 0 2px var(--acc);transition:box-shadow .3s}
  .hpw .inp{flex:none;width:62px}
  .hpw .btn{padding:5px 9px}
 }
+/* Grupos dentro de la campaña */
+.grp-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.grp{display:flex;align-items:center;gap:4px;padding:6px 6px 6px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);min-height:46px}
+.grp.none{border-style:dashed;opacity:.8}
+.grp-n{flex:1;min-width:0;display:grid}
+.grp-n b,.grp-n small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mem .mem-grp{margin-left:auto;width:auto;max-width:44%;min-height:34px;padding-top:4px;padding-bottom:4px;font-size:.84rem}
+/* Bitácora: lista de sesiones */
+.sess-list{display:flex;flex-wrap:wrap;gap:6px;max-height:150px;overflow:auto}
+.sess-list .chip{cursor:pointer;min-height:34px;font:inherit;font-size:.84rem;color:inherit}
+.sess-list .chip.on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+.camp .grid2{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
+.camp .grid2>div,.camp .mem>span{min-width:0}

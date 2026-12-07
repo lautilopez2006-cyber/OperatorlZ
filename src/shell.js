@@ -327,10 +327,11 @@ function vWiki(v){
 }
 
 /* ===== MESA ===== */
+const MESA={sess:null};
 function vMesa(v){
  viewDeps=['characters','sessions','settings'];
  const pl=planeById(curPlane), pcs=Store.list('characters').sort((a,b)=>(a.name||'').localeCompare(b.name||''));
- const sess=Store.list('sessions').sort((a,b)=>(b.n||0)-(a.n||0)); const cur=sess[0];
+ const sess=Store.list('sessions').filter(s=>!s.camp||!Auth.on||s.camp===Camp.active).sort((a,b)=>(b.n||0)-(a.n||0)||(b.date||'').localeCompare(a.date||'')); const cur=sess.find(s=>s.id===MESA.sess)||sess[0];
  const pins=((Store.docs.settings||{}).pins||[]).map(p=>({p,x:findEntry(p.k,p.id)})).filter(o=>o.x);
  const c=Store.docs.combat; const inCombat=c&&c.list&&c.list.length;
  v.innerHTML=`<div class="wrap">
@@ -350,10 +351,10 @@ function vMesa(v){
   :`<div class="empty"><div class="h3">Todavía no hay personajes</div>Agrégalos para ver sus PG, CA y Percepción pasiva de un vistazo.<div style="margin-top:12px"><button class="btn pri" data-go="personajes">${I.plus} Agregar personaje</button></div></div>`}
  </div>
  <div class="cols2" style="--i:2">
-  <div class="panel"><div class="phead"><h3 class="h2">Bitácora</h3><button class="btn sm" id="newSess">${I.plus} Nueva sesión</button></div>
+  <div class="panel"><div class="phead"><div><h3 class="h2">Bitácora</h3>${cur?`<div class="muted" style="font-size:.84rem">${cur===sess[0]?'Última sesión':'Editando una sesión anterior'} · se guarda sola</div>`:''}</div><div class="row">${cur?`<button class="btn sm ghost danger" id="delSess" aria-label="Borrar esta sesión" title="Borrar esta sesión">${I.trash}</button>`:''}<button class="btn sm" id="newSess">${I.plus} Nueva sesión</button></div></div>
    ${cur?`<div class="row" style="flex-wrap:nowrap;margin-bottom:8px"><input class="inp mono" id="s-n" type="number" style="width:76px" value="${cur.n||1}" aria-label="Número de sesión"><input class="inp" id="s-t" value="${esc(cur.title||'')}" placeholder="Título de la sesión" aria-label="Título"><input class="inp" id="s-d" type="date" style="width:160px" value="${esc(cur.date||'')}" aria-label="Fecha"></div>
    <textarea class="inp" id="s-x" rows="10" placeholder="Qué pasó, ganchos pendientes, botín, PX…">${esc(cur.notes||'')}</textarea>
-   ${sess.length>1?`<div class="row" style="margin-top:10px;gap:6px">${sess.slice(1,12).map(s=>`<span class="chip" data-sess="${s.id}">#${s.n} ${esc((s.title||'').slice(0,22))}</span>`).join('')}</div>`:''}`
+   ${sess.length>1?`<div class="eyebrow" style="margin:12px 0 6px">Todas las sesiones · tocá una para editarla</div><div class="sess-list">${sess.map(s=>`<button class="chip ${s===cur?'on':''}" data-sess="${s.id}" aria-pressed="${s===cur}">#${s.n||'?'} ${esc((s.title||'').slice(0,26))}${s.date?` <small class="muted">${esc(s.date.split('-').reverse().slice(0,2).join('/'))}</small>`:''}</button>`).join('')}</div>`:''}`
    :`<div class="empty">Lleva un registro de cada sesión: lo que pasó, ganchos y botín.<div style="margin-top:10px"><button class="btn pri" id="newSess2">${I.plus} Empezar la primera</button></div></div>`}</div>
   <div style="display:flex;flex-direction:column;gap:20px">
    <div class="panel"><div class="phead"><h3 class="h2">Fijado para esta sesión</h3></div>${pins.length?`<div class="pins">${pins.map(o=>`<span class="pin" data-entry="${o.p.k}:${esc(o.p.id)}">${esc(o.x.name)} <small class="muted">${KINDS[o.p.k]}</small><button data-unpin="${o.p.k}:${esc(o.p.id)}" aria-label="Quitar">${I.x.replace('<svg','<svg width="14" height="14"')}</button></span>`).join('')}</div>`:`<p class="muted" style="margin:0">Abre cualquier ficha de la wiki y toca el alfiler para tenerla aquí a mano: el jefe de hoy, los hechizos que más usas, una condición.</p>`}</div>
@@ -365,11 +366,12 @@ function vMesa(v){
  $$('[data-pc]',v).forEach(e=>e.onclick=()=>editPC(Store.get('characters',e.dataset.pc)));
  $('#qa20').onclick=()=>rollToast('1d20','d20'); $('#qaNpc').onclick=()=>editNPC(randomNPC()); $('#qaFind').onclick=()=>$('#gq').focus();
  $('#toCombat').onclick=()=>{ const n=addPCsToCombat(); toast(n?`${n} personajes añadidos al combate.`:'El grupo ya está en el combate.'); };
- const ns=()=>{ const n=(cur?.n||0)+1; Store.put('sessions',{id:uid(),n,title:'',date:new Date().toISOString().slice(0,10),notes:''}); render(true); };
+ const ns=()=>{ const n=Math.max(0,...sess.map(s=>Number(s.n)||0))+1, id=uid(); Store.put('sessions',{id,n,title:'',date:new Date().toISOString().slice(0,10),notes:'',camp:Auth.on?Camp.active||'':''}); MESA.sess=id; render(true); };
+ $('#delSess',v)?.addEventListener('click',()=>confirmBox(`¿Borrar la sesión ${cur.n}${cur.title?` (${cur.title})`:''}? Se borran sus notas.`,()=>{ Store.del('sessions',cur.id); MESA.sess=null; toast('Sesión borrada.'); render(true); },'Borrar'));
  $('#newSess',v).onclick=ns; $('#newSess2',v)?.addEventListener('click',ns);
  if(cur){ const save=()=>{ Object.assign(cur,{n:Number($('#s-n').value)||1,title:$('#s-t').value,date:$('#s-d').value,notes:$('#s-x').value}); Store.put('sessions',cur,800); };
   ['#s-n','#s-t','#s-d','#s-x'].forEach(s=>$(s,v).addEventListener('input',save)); }
- $$('[data-sess]',v).forEach(ch=>ch.onclick=()=>{ const s=Store.get('sessions',ch.dataset.sess); modal({title:`Sesión ${s.n}: ${s.title||''}`,body:`<p class="muted" style="margin:0">${esc(s.date||'')}</p><div style="white-space:pre-wrap">${esc(s.notes||'Sin notas.')}</div>`}); });
+ $$('[data-sess]',v).forEach(ch=>ch.onclick=()=>{ MESA.sess=ch.dataset.sess; render(true); $('#s-x')?.focus({preventScroll:true}); });
  $$('[data-unpin]',v).forEach(b=>b.onclick=e=>{ e.stopPropagation(); const [k,id]=b.dataset.unpin.split(':'); const s=Object.assign({},Store.docs.settings||{}); s.pins=(s.pins||[]).filter(p=>!(p.k===k&&p.id===id)); Store.setDoc('settings',s,300); render(true); });
  $('#g-name',v).onclick=()=>{ const sp=$('#g-sp').value; $('#g-out').innerHTML=Array.from({length:5},(_,i)=>`<span class="chip st" style="animation:pop .4s ${i*60}ms var(--spring) both">${esc(genName(sp))}</span>`).join(''); };
 }

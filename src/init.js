@@ -2,6 +2,8 @@
 if(/iP(hone|ad|od)/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)){ const vm=document.querySelector('meta[name=viewport]'); if(vm&&!/maximum-scale/.test(vm.content)) vm.content+=',maximum-scale=1'; }
 /* ===== Arranque ===== */
 const VIEWS={mesa:vMesa,combate:vCombate,personajes:vPersonajes,pnj:vPNJ,mapas:vMapas,wiki:vWiki,bestiario:vMonstruos,hechizos:vHechizos,especies:vEspecies,clases:vClases,dotes:vDotesW,objetos:vObjetos,reglas:vReglas,biblioteca:vBiblioteca,campana:vCampana,jugador:vJugador,ficha:vFicha,unirse:vUnirse};
+/* En modo jugador, las secciones del DM y los monstruos muestran un aviso */
+for(const k of DM_ONLY_ROUTES){ const f=VIEWS[k]; if(f) VIEWS[k]=v=>isPlayer()?vDMOnly(v,k):f(v); }
 for(const k of Object.keys(VIEWS)){ const f=VIEWS[k]; VIEWS[k]=v=>{ const r=f(v); decorateView(v); return r; }; }
 Store.init(); shell(); Ambient.init();
 WIKI.load().then(()=>{ if(WIKI.count()&&['wiki','bestiario','hechizos','objetos','especies'].includes(route)) render(true); counts(); });

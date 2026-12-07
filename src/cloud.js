@@ -28,14 +28,20 @@ const Camp={
  get active(){ const id=lsGet('oz:activeCamp:'+(Auth.user&&Auth.user.id),undefined); if(id!==undefined&&(id===''||Auth.dmCamps().some(c=>c.id===id))) return id; const d=Auth.dmCamps()[0]; return d?d.id:''; },
  set active(v){ lsSet('oz:activeCamp:'+(Auth.user&&Auth.user.id),v||''); },
  isParty(ch){ if(!Auth.on) return true; const me=Auth.user.id;
-  if(ch.camp){ const c=Auth.camp(ch.camp); return !!c&&c.role==='dm'&&ch.camp===this.active; }
+  if(ch.camp){ const c=Auth.camp(ch.camp); if(!c||c.role!=='dm'||ch.camp!==this.active) return false; const g=this.group; if(!g) return true; const cg=this.charGroup(ch); return cg===g||(!cg&&!!c.dm&&ch.owner===c.dm.id); }
   return (ch.owner||me)===me&&ch.party!==false&&!this.active; },
  isMine(ch){ if(!Auth.on) return false; const me=Auth.user.id; if((ch.owner||me)!==me) return false;
   if(ch.camp){ const c=Auth.camp(ch.camp); return !c||c.role==='player'; } return ch.party===false; },
  /* Solo el dueño edita su ficha. El DM ve las de sus jugadores, pero no las cambia (salvo subirlas de nivel) */
  canEdit(ch){ if(!Auth.on) return true; if(ch._lvl==='sum') return false; const me=Auth.user.id; return (ch.owner||me)===me; },
  isDMOf(ch){ if(!Auth.on||!ch.camp) return false; const c=Auth.camp(ch.camp); return !!c&&c.role==='dm'; },
- canLevel(ch){ return this.canEdit(ch)||this.isDMOf(ch); }
+ canLevel(ch){ return this.canEdit(ch)||this.isDMOf(ch); },
+ /* Grupos dentro de una campaña */
+ groups(cid){ const c=Auth.camp(cid); return c&&c.groups||[]; },
+ groupName(cid,gid){ const g=this.groups(cid).find(x=>x.id===gid); return g?g.name:''; },
+ charGroup(ch){ const c=ch&&ch.camp&&Auth.camp(ch.camp); if(!c) return null; if(c.dm&&ch.owner===c.dm.id) return ch.grp||null; const m=c.members.find(x=>x.id===ch.owner); return m?m.group||null:null; },
+ get group(){ const a=this.active; if(!a) return ''; const g=lsGet('oz:actGrp:'+a,''); return g&&this.groups(a).some(x=>x.id===g)?g:''; },
+ set group(v){ const a=this.active; if(a) lsSet('oz:actGrp:'+a,v||''); }
 };
 
 const SYNC_COLS=COLS.filter(c=>c!=='characters');
@@ -47,7 +53,7 @@ const Sync={
  load(){ this.seq=lsGet(this.k('seq'),0); this.dirty=lsGet(this.k('dirty'),{}); this.base=lsGet(this.k('cbase'),{}); this.bmeta=lsGet(this.k('bmeta'),{}); this.campSig=this.sig(Auth.camps); },
  persist(){ lsSet(this.k('seq'),this.seq); lsSet(this.k('dirty'),this.dirty); },
  persistBase(){ debounce('cbase',()=>lsSet(this.k('cbase'),this.base),600); },
- sig(cs){ return JSON.stringify((cs||[]).map(c=>[c.id,c.role,c.members.map(m=>m.id).join(',')])); },
+ sig(cs){ return JSON.stringify((cs||[]).map(c=>[c.id,c.role,c.members.map(m=>m.id+':'+(m.group||'')).join(','),c.group?c.group.id:''])); },
  status(s){ this.state=s; const el=$('#sync'); if(!el) return;
   const t={ok:'Sincronizado',saving:'Guardando…',offline:'Sin conexión · se sube al volver',local:'Guardado en este navegador',err:'No se pudo sincronizar'}[s]||'';
   el.className='sync '+(s==='ok'||s==='saving'?'cloud':s==='local'?'local':'warn'); if(el.lastElementChild) el.lastElementChild.textContent=t; },
@@ -117,7 +123,7 @@ const Sync={
     Store.data.characters[ch.id]=Object.assign({},ch.data,mine,meta,{updated:loc.updated}); this.base[ch.id]=Object.assign({},ch.data,{camp:ch.camp||null}); changed.add('characters'); continue; }
    Store.data.characters[ch.id]=Object.assign({},ch.data,meta); if(ch.lvl==='full') this.base[ch.id]=this.strip(Store.data.characters[ch.id]); changed.add('characters'); }
   for(const b of r.blobs||[]) this.remoteB[b.k]=b;
-  if(r.citems&&r.citems.length&&typeof CampShare!=='undefined'&&CampShare.apply(r.citems,full)) changed.add('citems');
+  if(r.citems&&(r.citems.length||full||first)&&typeof CampShare!=='undefined'&&CampShare.apply(r.citems,full||first)) changed.add('citems');
   if(r.camps){ const s=this.sig(r.camps); const was=this.campSig; Auth.camps=r.camps; Auth.save(); if(s!==was){ this.campSig=s; if(!full&&this.firstDone) this.charFull=true; Auth.emit(); } }
   this.seq=r.seq; this.persist(); this.persistBase();
   for(const c of changed){ if(SYNC_COLS.includes(c)||c==='characters') lsSet('oz:'+c,Store.data[c]); Store.emit(c,'remote'); }
@@ -255,7 +261,7 @@ async function doLogin(path,body){
 async function doLogout(wipe){
  try{ await Sync.push(); }catch(e){}
  try{ await api('/logout',{body:{}}); }catch(e){}
- Auth.token=null; Auth.user=null; Auth.camps=[]; Auth.save(); clearTimeout(Sync.timer);
+ Auth.token=null; Auth.user=null; Auth.camps=[]; Auth.save(); clearTimeout(Sync.timer); if(typeof CampShare!=='undefined'){ CampShare.data={}; lsSet('oz:citems',{}); }
  if(wipe) await wipeLocal();
  Store.setMode('local'); Auth.emit(); render();
 }

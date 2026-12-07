@@ -14,7 +14,7 @@ const CampShare={
  save(){ debounce('citems',()=>lsSet('oz:citems',this.data),300); },
  list(camp){ return Object.values(this.data[camp]||{}).sort((a,b)=>(b.created||0)-(a.created||0)); },
  /* filas que llegan del servidor */
- apply(rows,full){ let ch=false;
+ apply(rows,full){ let ch=false; if(full&&Object.keys(this.data).length){ this.data={}; ch=true; }
   for(const r of rows){ const m=this.data[r.camp]=this.data[r.camp]||{};
    if(r.del){ if(m[r.id]){ delete m[r.id]; ch=true; } continue; }
    m[r.id]=Object.assign({},r.data,{vis:r.vis,updated:r.updated}); ch=true; }
@@ -57,11 +57,11 @@ Store.on((c,origin)=>{ if(c==='npcs'&&origin==='local') debounce('ciNpc',()=>Cam
 function campAdd(camp){
  const c=Auth.camp(camp); if(!c) return;
  const md=modal({title:`Agregar a ${c.name}`,body:`<div class="ci-add">${[['npc','PNJ','De tu lista de PNJ (sin sus secretos ni notas)'],['map','Mapa','Una imagen del mapa'],['pdf','PDF','Uno de tus manuales'],['file','Archivo','Imagen, PDF, documento… (hasta 400 MB)'],['link','Enlace','Una página web'],['note','Nota','Texto: un resumen, una carta, una pista']].map(([k,t,s])=>`<button class="ci-opt" data-k="${k}">${I[CI_KINDS[k][1]]||''}<b>${t}</b><small>${s}</small></button>`).join('')}</div>
-  <label class="chip" style="cursor:pointer;margin-top:12px"><input type="checkbox" id="ciVis"> Que los jugadores lo vean desde ya</label>`});
- md.el.addEventListener('click',e=>{ const b=e.target.closest('[data-k]'); if(!b) return; const vis=$('#ciVis',md.el).checked?1:0; md.close(); campAddKind(camp,b.dataset.k,vis); });
+  <label class="chip" style="cursor:pointer;margin-top:12px"><input type="checkbox" id="ciVis"> Que los jugadores lo vean desde ya</label>${grpSelect(camp,'',' id="ciGrp"')}`});
+ md.el.addEventListener('click',e=>{ const b=e.target.closest('[data-k]'); if(!b) return; const vis=$('#ciVis',md.el).checked?1:0, grp=$('#ciGrp',md.el)?.value||''; md.close(); campAddKind(camp,b.dataset.k,vis,grp); });
 }
-function campAddKind(camp,k,vis){
- const base={id:'ci'+uid(),created:Date.now(),kind:k,vis};
+function campAddKind(camp,k,vis,grp){
+ const base={id:'ci'+uid(),created:Date.now(),kind:k,vis,grp:grp||''};
  if(k==='npc'){ const l=Store.list('npcs').sort((a,b)=>(a.name||'').localeCompare(b.name||''));
   if(!l.length){ toast('Todavía no tenés PNJ. Crealos en la sección PNJ.'); return; }
   const md=modal({title:'Elegí PNJ',body:`<input class="inp" id="ciQ" placeholder="Buscar…" style="margin-bottom:8px"><div class="ci-pick" id="ciL"></div>`,foot:`<button class="btn pri" data-s>Agregar</button>`}); const sel=new Set();
@@ -95,14 +95,16 @@ function campItemsHTML(camp,dm){
  const l=CampShare.list(camp).filter(it=>dm||it.vis);
  if(!l.length) return `<p class="muted" style="margin:0;font-size:.9rem">${dm?'Todavía no agregaste material. Sumá PNJ, mapas, PDF, archivos, enlaces o notas, y elegí qué ven tus jugadores.':'Tu DM todavía no compartió material.'}</p>`;
  return `<div class="ci-list">${l.map(it=>{ const [t,ic]=CI_KINDS[it.kind]||['Elemento','file'];
-  return `<div class="ci-item ${dm&&!it.vis?'hid':''}" data-ci="${esc(it.id)}"><button class="ci-main" data-ci-open>${I[ic]||''}<span><b>${esc(it.title||t)}</b><small class="muted">${t}${it.size?' · '+fmtMB(it.size):''}${it.kind==='link'?' · '+esc((it.url||'').replace(/^https?:\/\//,'').slice(0,40)):''}</small></span></button>
-   ${dm?`<button class="btn sm ${it.vis?'':'ghost'} ci-vis" data-ci-vis title="${it.vis?'Los jugadores lo ven. Tocá para ocultarlo.':'Oculto para los jugadores. Tocá para mostrarlo.'}">${it.vis?I.eye+' Visible':I.eyeOff+' Oculto'}</button><button class="btn ghost icon sm" data-ci-del aria-label="Quitar de la campaña">${I.trash}</button>`:''}</div>`; }).join('')}</div>`; }
+  return `<div class="ci-item ${dm&&!it.vis?'hid':''}" data-ci="${esc(it.id)}"><button class="ci-main" data-ci-open>${I[ic]||''}<span><b>${esc(it.title||t)}</b><small class="muted">${t}${it.grp&&Camp.groupName(camp,it.grp)?' · '+esc(Camp.groupName(camp,it.grp)):''}${it.size?' · '+fmtMB(it.size):''}${it.kind==='link'?' · '+esc((it.url||'').replace(/^https?:\/\//,'').slice(0,40)):''}</small></span></button>
+   ${dm&&Camp.groups(camp).length?`<button class="btn ghost icon sm" data-ci-grp aria-label="Elegir para qué grupo" title="Para: ${esc(Camp.groupName(camp,it.grp)||'todos los grupos')}">${I.users}</button>`:''}${dm?`<button class="btn sm ${it.vis?'':'ghost'} ci-vis" data-ci-vis title="${it.vis?'Los jugadores lo ven. Tocá para ocultarlo.':'Oculto para los jugadores. Tocá para mostrarlo.'}">${it.vis?I.eye+' Visible':I.eyeOff+' Oculto'}</button><button class="btn ghost icon sm" data-ci-del aria-label="Quitar de la campaña">${I.trash}</button>`:''}</div>`; }).join('')}</div>`; }
 function bindCampItems(root,camp,dm){
  root.addEventListener('click',e=>{ const row=e.target.closest('[data-ci]'); if(!row||!root.contains(row)) return; const it=(CampShare.data[camp]||{})[row.dataset.ci]; if(!it) return; e.stopPropagation();
   if(e.target.closest('[data-ci-open]')) CampShare.open(camp,it);
   else if(dm&&e.target.closest('[data-ci-vis]')){ it.vis=it.vis?0:1; CampShare.put(camp,it); toast(it.vis?'Ahora los jugadores lo ven.':'Oculto para los jugadores.'); }
+  else if(dm&&e.target.closest('[data-ci-grp]')){ const md=modal({title:'¿Para qué grupo?',body:`<p class="muted" style="margin-top:0">${esc(it.title||'')}</p>${grpSelect(camp,it.grp||'',' id="ciG2"')}`,foot:`<button class="btn pri" data-s>Guardar</button>`}); $('[data-s]',md.el).onclick=()=>{ it.grp=$('#ciG2',md.el).value; md.close(); CampShare.put(camp,it); toast(it.grp?`Ahora lo ve solo ${Camp.groupName(camp,it.grp)}.`:'Ahora lo ven todos los grupos.'); }; }
   else if(dm&&e.target.closest('[data-ci-del]')) confirmBox(`¿Quitar “${it.title}” de la campaña?${it.blob&&it.blob.startsWith('cf:')?' El archivo se borra de tu espacio.':''}`,()=>CampShare.del(camp,it.id),'Quitar'); }); }
 
+const grpSelect=(camp,cur,attr)=>{ const gs=Camp.groups(camp); return gs.length?`<label class="f" style="margin-top:10px"><span>Para</span><select class="sel"${attr}><option value="">Todos los grupos</option>${gs.map(g=>`<option value="${esc(g.id)}" ${g.id===cur?'selected':''}>Solo ${esc(g.name)}</option>`).join('')}</select></label>`:''; };
 /* ----- Compartir el mapa abierto en el editor ----- */
 async function shareMapToCamp(blob,title){
  const camps=Auth.dmCamps(); if(!camps.length){ toast('Creá una campaña primero.','bad'); return; }

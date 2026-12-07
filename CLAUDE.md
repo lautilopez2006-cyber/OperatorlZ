@@ -40,6 +40,8 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 - Las tareas largas (OCR, subidas, descargas, zip, PDF) se informan en la barra de `Tasks` y, si se puede, son pausables.
 - **OCR:** procesa varias páginas en paralelo (hasta 4 workers, según núcleos y memoria). Mientras Lau usa la app baja a un solo worker y renderiza las páginas cuando el navegador está libre. Durante el OCR guarda solo en local y sube a la nube al terminar cada manual, para no trabar la app.
 - Tocar un personaje en las listas abre un menú (`charMenu` en `players.js`) con editar personaje (o ver ficha si no es tuyo), subir de nivel, agregar a una campaña o quitarlo y eliminar. Click derecho, o mantener apretado en el celular, abre la ficha directo.
+- Una campaña puede tener **grupos** (tablas `cgroups`/`mgroups` en `worker.js`, `Camp.groups`/`Camp.charGroup` en `cloud.js`): cada jugador ve solo a los de su grupo, y el material y las fichas que prepara el DM pueden ser para un grupo. El servidor filtra lo que manda a cada jugador.
+- En **modo jugador** no se muestran monstruos ni las secciones del DM (bloque al final de `ux.js` e `init.js`).
 - El DM ve las fichas de sus jugadores pero no las edita; solo puede subirlas de nivel. El servidor (`worker.js`, `DM_FIELDS`) también lo hace cumplir.
 - Los antiguos "planos" ahora son solo un **Tema** visual que se elige en Ajustes (`applyPlane`, `data-plane`). Los mapas ya no se filtran por plano.
 - La vista Hoja tiene **Descargar PDF** (`sheetPdf` en `sheet-views.js`): arma un A4 por página a partir del diseño de escritorio, aunque se descargue desde el celular.

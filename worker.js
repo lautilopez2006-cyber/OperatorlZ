@@ -53,6 +53,7 @@ const UNAME = /^[a-z0-9_.\-]{3,24}$/;
 const PART = 1536 * 1024, MAX_DOC = 1900 * 1024, MAX_BLOB = 400 * 1024 * 1024, QUOTA = 4 * 1024 * 1024 * 1024, CHUNK = 4 * PART;
 const SESSION_DAYS = 365, STALE = 10 * 60e3;
 /* Lo único que el DM puede cambiar en la ficha de un jugador: nivel y lo que se recalcula al subir, y PG/estados del combate */
+const itemGroup = d => { try { const o = JSON.parse(d || '{}'); return o && o.grp ? String(o.grp) : null; } catch (e) { return null; } };
 const DM_FIELDS = ['level', 'lvlUp', 'hp', 'tmp', 'max', 'ac', 'speed', 'saves', 'str', 'dex', 'con', 'int', 'wis', 'cha', 'conds', 'ds', 'exh'];
 
 export class OzDB extends DurableObject {
@@ -83,6 +84,9 @@ export class OzDB extends DurableObject {
     /* Material que el DM agrega a la campaña (PNJ, mapas, PDF, archivos, enlaces, notas) y si lo ven los jugadores */
     s.exec(`CREATE TABLE IF NOT EXISTS citems(camp TEXT, id TEXT, data TEXT, vis INTEGER DEFAULT 0, updated INTEGER, del INTEGER DEFAULT 0, seq INTEGER, PRIMARY KEY(camp,id))`);
     s.exec(`CREATE INDEX IF NOT EXISTS citems_seq ON citems(camp,seq)`);
+    /* Grupos dentro de una campaña: cada jugador está en uno (o en ninguno) y solo ve a los de su grupo */
+    s.exec(`CREATE TABLE IF NOT EXISTS cgroups(camp TEXT, id TEXT, name TEXT, created INTEGER, PRIMARY KEY(camp,id))`);
+    s.exec(`CREATE TABLE IF NOT EXISTS mgroups(camp TEXT, uid TEXT, grp TEXT, PRIMARY KEY(camp,uid))`);
   }
   one(q, ...b) { return this.sql.exec(q, ...b).toArray()[0]; }
   all(q, ...b) { return this.sql.exec(q, ...b).toArray(); }
@@ -311,8 +315,13 @@ export class OzDB extends DurableObject {
   camps(uid) {
     const rows = this.all(`SELECT c.id,c.name,c.dm,c.code,c.created,m.role FROM members m JOIN camps c ON c.id=m.camp WHERE m.uid=? ORDER BY c.created`, uid);
     return rows.map(r => {
-      const mem = this.all(`SELECT u.id,u.name,u.uname,m.role FROM members m JOIN users u ON u.id=m.uid WHERE m.camp=? ORDER BY m.joined`, r.id).map(x => ({ id: x.id, name: x.name || x.uname, uname: x.uname, role: x.role }));
-      return { id: r.id, name: r.name, role: r.dm === uid ? 'dm' : 'player', dm: mem.find(x => x.role === 'dm') || null, code: r.dm === uid ? r.code : undefined, members: mem };
+      const gs = this.all(`SELECT id,name FROM cgroups WHERE camp=? ORDER BY created`, r.id), gids = new Set(gs.map(g => g.id));
+      const gm = {}; for (const x of this.all(`SELECT uid,grp FROM mgroups WHERE camp=?`, r.id)) if (gids.has(x.grp)) gm[x.uid] = x.grp;
+      let mem = this.all(`SELECT u.id,u.name,u.uname,m.role FROM members m JOIN users u ON u.id=m.uid WHERE m.camp=? ORDER BY m.joined`, r.id).map(x => ({ id: x.id, name: x.name || x.uname, uname: x.uname, role: x.role, group: x.role === 'dm' ? null : (gm[x.id] || null) }));
+      const isDM = r.dm === uid, mine = gm[uid] || null;
+      if (!isDM) mem = mem.filter(x => x.role === 'dm' || x.group === mine);
+      return { id: r.id, name: r.name, role: isDM ? 'dm' : 'player', dm: mem.find(x => x.role === 'dm') || null, code: isDM ? r.code : undefined, members: mem,
+        groups: isDM ? gs : undefined, group: !isDM && mine ? (gs.find(g => g.id === mine) || null) : null };
     });
   }
   roleIn(uid, camp) { if (!camp) return null; const r = this.one(`SELECT role FROM members WHERE camp=? AND uid=?`, camp, uid); return r ? r.role : null; }
@@ -348,6 +357,7 @@ export class OzDB extends DurableObject {
       if (who === c.dm) return fail('El DM no puede salir de su propia campaña; podés borrarla.');
       this.ctx.storage.transactionSync(() => {
         this.sql.exec(`DELETE FROM members WHERE camp=? AND uid=?`, id, who);
+        this.sql.exec(`DELETE FROM mgroups WHERE camp=? AND uid=?`, id, who);
         for (const ch of this.all(`SELECT id FROM chars WHERE camp=? AND owner=?`, id, who)) this.sql.exec(`UPDATE chars SET camp=NULL, pcamp=?, seq=? WHERE id=?`, id, this.seq(), ch.id);
         this.touchCamp(id);
       });
@@ -360,8 +370,34 @@ export class OzDB extends DurableObject {
         this.sql.exec(`DELETE FROM members WHERE camp=?`, id);
         this.sql.exec(`DELETE FROM camps WHERE id=?`, id);
         this.sql.exec(`DELETE FROM citems WHERE camp=?`, id);
+        this.sql.exec(`DELETE FROM cgroups WHERE camp=?`, id);
+        this.sql.exec(`DELETE FROM mgroups WHERE camp=?`, id);
       });
       return done();
+    }
+    if (op === 'group') {
+      if (!isDM) return fail('Solo el DM puede armar los grupos.', 403, 'perm');
+      const act = String(b.act || ''), gid = String(b.gid || ''), name = String(b.name || '').trim().slice(0, 40);
+      if (act === 'add') {
+        if (this.one(`SELECT COUNT(*) AS n FROM cgroups WHERE camp=?`, id).n >= 12) return fail('Una campaña puede tener hasta 12 grupos.');
+        const ng = 'g' + rid(6); this.sql.exec(`INSERT INTO cgroups(camp,id,name,created) VALUES(?,?,?,?)`, id, ng, name || 'Grupo nuevo', now());
+        this.touchCamp(id); return json({ ok: true, gid: ng, camps: this.camps(u.id), seq: this.curSeq() });
+      }
+      if (!this.one(`SELECT id FROM cgroups WHERE camp=? AND id=?`, id, gid)) return fail('Ese grupo ya no existe.', 404, 'notfound');
+      if (act === 'rename') { this.sql.exec(`UPDATE cgroups SET name=? WHERE camp=? AND id=?`, name || 'Grupo', id, gid); this.touchCamp(id); return done(); }
+      if (act === 'del') { this.ctx.storage.transactionSync(() => { this.sql.exec(`DELETE FROM cgroups WHERE camp=? AND id=?`, id, gid); this.sql.exec(`DELETE FROM mgroups WHERE camp=? AND grp=?`, id, gid); }); this.touchCamp(id); return done(); }
+      return fail('Operación desconocida', 404, 'notfound');
+    }
+    if (op === 'assign') {
+      if (!isDM) return fail('Solo el DM puede armar los grupos.', 403, 'perm');
+      const who = String(b.uid || ''), gid = String(b.gid || '');
+      if (this.roleIn(who, id) !== 'player') return fail('Esa persona no es jugador de la campaña.');
+      if (!gid) this.sql.exec(`DELETE FROM mgroups WHERE camp=? AND uid=?`, id, who);
+      else { if (!this.one(`SELECT id FROM cgroups WHERE camp=? AND id=?`, id, gid)) return fail('Ese grupo ya no existe.', 404, 'notfound');
+        this.sql.exec(`INSERT INTO mgroups(camp,uid,grp) VALUES(?,?,?) ON CONFLICT(camp,uid) DO UPDATE SET grp=excluded.grp`, id, who, gid); }
+      /* Las fichas de esa persona cambian de quién las ve: se marcan para que todos se resincronicen */
+      for (const ch of this.all(`SELECT id FROM chars WHERE camp=? AND owner=?`, id, who)) this.sql.exec(`UPDATE chars SET seq=? WHERE id=?`, this.seq(), ch.id);
+      this.touchCamp(id); return done();
     }
     if (op === 'item') {
       if (!isDM) return fail('Solo el DM puede agregar material a la campaña.', 403, 'perm');
@@ -385,12 +421,13 @@ export class OzDB extends DurableObject {
   /* El DM ve todo el material; los jugadores, solo lo marcado como visible (lo oculto les llega como borrado) */
   visibleItems(since, top, camps) {
     if (!camps.length) return [];
-    const roles = {}; for (const c of camps) roles[c.id] = c.role;
+    const roles = {}, myGrp = {}; for (const c of camps) { roles[c.id] = c.role; myGrp[c.id] = c.group ? c.group.id : null; }
     const ids = Object.keys(roles), ph = ids.map(() => '?').join(',');
     const rows = this.all(`SELECT camp,id,data,vis,updated,del FROM citems WHERE camp IN (${ph}) AND seq>? AND seq<=?`, ...ids, since, top);
     const out = [];
     for (const r of rows) {
-      const show = !r.del && (roles[r.camp] === 'dm' || r.vis);
+      let show = !r.del && (roles[r.camp] === 'dm' || r.vis);
+      if (show && roles[r.camp] !== 'dm') { const g = itemGroup(r.data); if (g && g !== myGrp[r.camp]) show = false; }
       if (!show && since === 0) continue;
       out.push(show ? `{"camp":${JSON.stringify(r.camp)},"id":${JSON.stringify(r.id)},"updated":${r.updated},"vis":${r.vis ? 1 : 0},"data":${r.data}}` : `{"camp":${JSON.stringify(r.camp)},"id":${JSON.stringify(r.id)},"updated":${r.updated},"del":1}`);
     }
@@ -402,6 +439,7 @@ export class OzDB extends DurableObject {
     const role = this.roleIn(u.id, camp); if (!role) return fail('No estás en esa campaña.', 403, 'perm');
     const it = this.one(`SELECT data,vis,del FROM citems WHERE camp=? AND id=?`, camp, iid);
     if (!it || it.del || (role !== 'dm' && !it.vis)) return fail('Ese material no está disponible.', 404, 'notfound');
+    if (role !== 'dm') { const g = itemGroup(it.data); if (g) { const m = this.one(`SELECT grp FROM mgroups WHERE camp=? AND uid=?`, camp, u.id); if (!m || m.grp !== g) return fail('Ese material no está disponible.', 404, 'notfound'); } }
     let d = {}; try { d = JSON.parse(it.data || '{}') || {}; } catch (e) {}
     const c = this.one(`SELECT dm FROM camps WHERE id=?`, camp);
     if (!d.blob || !c) return fail('Ese material no tiene archivo.', 404, 'notfound');
@@ -411,11 +449,16 @@ export class OzDB extends DurableObject {
   }
 
   /* ----- Fichas de personaje (compartidas dentro de la campaña) ----- */
-  charLevel(uid, ch, roles) {
+  charLevel(uid, ch, roles, seen, mine, dms) {
     if (ch.owner === uid) return 'full';
     const r = ch.camp ? roles[ch.camp] : null;
     if (r === 'dm') return 'full';
-    if (r === 'player') return 'sum';
+    if (r === 'player') {
+      if (seen && seen[ch.camp] && !seen[ch.camp].has(ch.owner)) return 'gone';
+      /* Fichas que preparó el DM para un grupo: solo las ve ese grupo */
+      const g = itemGroup(ch.data); if (g && ch.owner !== uid && mine && (mine[ch.camp] || null) !== g && dms && dms[ch.camp] === ch.owner) return 'gone';
+      return 'sum';
+    }
     return 'gone';
   }
   charJSON(ch, lvl, names) {
@@ -431,12 +474,12 @@ export class OzDB extends DurableObject {
     const ids = Object.keys(roles), ph = ids.map(() => '?').join(',');
     const q = `SELECT * FROM chars WHERE seq>? AND seq<=? AND (owner=?${ids.length ? ` OR camp IN (${ph}) OR pcamp IN (${ph})` : ''})`;
     const rows = this.all(q, since, top, uid, ...ids, ...ids);
-    const names = {}; for (const c of camps) for (const m of c.members) names[m.id] = m.name;
+    const names = {}, seen = {}, mine = {}, dms = {}; for (const c of camps) { seen[c.id] = new Set(c.members.map(m => m.id)); mine[c.id] = c.group ? c.group.id : null; dms[c.id] = c.dm ? c.dm.id : null; for (const m of c.members) names[m.id] = m.name; }
     const me = this.one(`SELECT name,uname FROM users WHERE id=?`, uid); if (me) names[uid] = me.name || me.uname;
     const out = [];
     for (const ch of rows) {
       if (!names[ch.owner]) { const o = this.one(`SELECT name,uname FROM users WHERE id=?`, ch.owner); names[ch.owner] = o ? (o.name || o.uname) : ''; }
-      const lvl = this.charLevel(uid, ch, roles);
+      const lvl = this.charLevel(uid, ch, roles, seen, mine, dms);
       if (since === 0 && (lvl === 'gone' || ch.del)) continue;
       out.push(this.charJSON(ch, lvl, names));
     }

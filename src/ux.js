@@ -92,7 +92,7 @@ shell=function(){ _shellUX();
 /* Título de la ficha y pestañas del compendio */
 function decorateView(v){
  if(route==='ficha'){ const c=Store.data.characters[FICHA.id]; if(c){ $('#ttl').textContent=c.name||'Sin nombre'; $('#sub').textContent='Hoja de personaje'; document.title='OperatorlZ · '+(c.name||'Ficha'); } }
- if(WIKI_TABS.includes(route)) v.prepend(wikiSubnav());
+ if(WIKI_TABS.includes(route)){ const sn=wikiSubnav(); if(getMode()==='player') sn.querySelector('[href="#bestiario"],[data-go="bestiario"]')?.remove(); v.prepend(sn); }
 }
 const _countsUX=counts;
 counts=function(){ _countsUX(); const el=$('[data-cnt="jugador"]'); if(el) el.textContent=Auth.on?Store.listAll('characters').filter(c=>Camp.isMine(c)).length||'':''; const cp=$('[data-cnt="campana"]'); if(cp) cp.textContent=Auth.on?Auth.dmCamps().length||'':''; };
@@ -106,3 +106,23 @@ vMesa=function(v){ _vMesaUX(v);
  n.innerHTML=`<span class="ico">${I.users}</span><div><b>Nuevo: cuentas y fichas compartidas</b><div class="muted" style="font-size:.9rem">Creá una cuenta y todo lo que tenés acá (personajes, PNJ, mapas, wiki importada) pasa a estar en todos tus dispositivos. Después invitá a tus jugadores con un código para que cada uno lleve su ficha.</div></div><div class="row" style="flex-wrap:nowrap"><button class="btn pri sm" data-auth="register">Crear cuenta</button><button class="btn ghost sm" id="newsX" aria-label="Cerrar">${I.x}</button></div>`;
  $('.wrap',v).prepend(n); $('#newsX',n).onclick=()=>{ lsSet('oz:newsAcc',1); n.remove(); };
 };
+
+/* ----- Modo jugador: sin estadísticas de monstruos ni secciones del DM ----- */
+const isPlayer=()=>getMode()==='player';
+const DM_ONLY_ROUTES=['mesa','combate','personajes','pnj','mapas','campana','bestiario'];
+function vDMOnly(v,k){
+ v.innerHTML=`<div class="wrap"><div class="empty"><div class="h3">${k==='bestiario'?'Los monstruos los ve solo el DM':'Esta sección es del DM'}</div>${k==='bestiario'?'En modo jugador no se muestran las estadísticas de los monstruos, para no arruinar las sorpresas de la mesa.':'En modo jugador tenés tus personajes, el compendio y los manuales.'}
+  <div class="row" style="justify-content:center;margin-top:12px"><button class="btn pri" data-go="jugador">${I.user} Mis personajes</button><button class="btn" data-go="wiki">${I.compass} Compendio</button></div></div></div>`; }
+Object.defineProperty(ROUTES.wiki,'s',{get(){ return isPlayer()?'Hechizos, especies, clases y reglas':'Monstruos, hechizos, clases y reglas'; },configurable:true});
+const _findEntryPM=findEntry;
+findEntry=function(k,id){ if(k==='monster'&&isPlayer()) return null; return _findEntryPM(k,id); };
+const _openEntryPM=openEntry;
+openEntry=function(k,id,push){ if(k==='monster'&&isPlayer()){ toast('Las estadísticas de los monstruos las ve solo el DM.'); return; } return _openEntryPM(k,id,push); };
+const _searchIndexPM=searchIndex;
+searchIndex=function(){ const it=_searchIndexPM(); if(!isPlayer()) return it;
+ const dmSec=new Set(DM_ONLY_ROUTES.map(k=>ROUTES[k]&&ROUTES[k].t));
+ return it.filter(i=>i.g!=='Monstruos'&&!(i.g==='Secciones'&&dmSec.has(i.t))&&!(i.g==='Campaña'&&!/^(Personaje|Manual)/.test(i.s||''))); };
+const _vWikiPM=vWiki;
+vWiki=function(v){ _vWikiPM(v); if(!isPlayer()) return; $('.tile[data-go="bestiario"]',v)?.remove(); };
+const _openWheelPM=openWheel;
+openWheel=function(...a){ if(isPlayer()){ diceTray(); return; } return _openWheelPM(...a); };
