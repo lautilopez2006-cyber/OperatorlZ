@@ -12,7 +12,7 @@ const FPRESETS={ninguno:['Sin preset','',null],pergamino:['Pergamino','sepia(.45
 const FTEX={ninguna:'Ninguna',papel:'Papel envejecido',grano:'Grano',manchas:'Manchas'};
 const SD={map:null,R:{},terr:null,tg:null,coastU:null,coastO:null,cs:1,view:{x:0,y:0,z:.5},cv:null,ctx:null,dpr:1,raf:0,drag:null,ptrs:new Map(),pinch:null,sel:[],undo:[],redo:[],upx:0,hover:null,space:false,tab:'tool',buf:null,before:null,coastT:0,saveT:0,terrT:0,dirtyR:new Set(),loading:false,activeL:null,player:false,off:{},saved:true};
 const SB=Object.assign({tool:'terreno',tex:{},size:90,soft:.55,op:1,rough:.35,erase:false,blend:'source-over',tsc:1,trot:0,coastLand:true,landPoly:false,stamp:{},smul:1,srand:.25,smin:.8,smax:1.2,srot:false,sflip:true,smode:'place',dens:.5,srad:120,path:{},pw:{},
- text:{font:'Cinzel',size:42,color:'#2a2018',halo:1,hc:'#f3ead6',hw:1,sp:4,curve:0,up:true,it:false,b:true,lh:1.15,ts:0,o:1},shape:{sw:4,sc:'#2a2018',stex:'',dash:'solid',cap:'round',son:true,fon:true,fc:'#4a86b4',ftex:'',fo:1},
+ text:{font:'Spectral',size:42,color:'#2a2018',halo:1,hc:'#f3ead6',hw:1,sp:4,curve:0,up:true,it:false,b:true,lh:1.15,ts:0,o:1},shape:{sw:4,sc:'#2a2018',stex:'',dash:'solid',cap:'round',son:true,fon:true,fc:'#4a86b4',ftex:'',fo:1},
  pin:{},note:{icon:'punto',dm:true,col:'#d6a44c'},allTex:false,cat:{},favs:[],q:'',app:{}},lsGet('oz:studio',{}));
 const sbSave=()=>lsSet('oz:studio',SB);
 const LVK=m=>SLV[m.level]||SLV.global;
@@ -190,7 +190,7 @@ function shapeSamples(s){ const out=[]; const N=s.nodes, n=s.closed?N.length:N.l
 
 /* ---------- Textos ---------- */
 const LBW=new WeakMap();
-const FONTS=[['Cinzel','Cinzel'],['Cinzel Decorative','Cinzel Decorativa'],['IM Fell English SC','Imprenta antigua'],['IM Fell English','Imprenta cursiva',1],['Uncial Antiqua','Uncial'],['Pirata One','Gótica'],['MedievalSharp','Medieval'],['Marcellus SC','Marcellus'],['Alegreya Sans','Moderna']];
+const FONTS=[['Cinzel','Cinzel'],['Cinzel Decorative','Cinzel Decorativa'],['IM Fell English SC','Imprenta antigua'],['IM Fell English','Imprenta cursiva',1],['Uncial Antiqua','Uncial'],['Pirata One','Gótica'],['MedievalSharp','Medieval'],['Spectral','Spectral'],['Alegreya Sans','Moderna']];
 function labelFont(l){ const bold=l.b??(l.font==='Cinzel'||l.font==='Cinzel Decorative'); return `${l.it?'italic ':''}${bold?'700 ':'400 '}${l.size}px "${l.font}"`; }
 function drawLabel(c,l){ const raw=l.up?(l.text||'').toUpperCase():(l.text||''); if(!raw.trim()) return; c.save(); c.translate(l.x,l.y); if(l.r) c.rotate(l.r); if(l.sx||l.sy) c.scale(l.sx||1,l.sy||1); c.font=labelFont(l); c.textBaseline='middle'; c.textAlign='left'; c.lineJoin='round';
  const al=l.o??1; c.globalAlpha=al; if(l.bl&&l.bl!=='source-over') c.globalCompositeOperation=l.bl; if(l.blur>0&&'filter' in c) c.filter=`blur(${l.blur}px)`;
@@ -244,7 +244,7 @@ const NOTE_COLS=['#d6a44c','#c0392b','#2e86c1','#27ae60','#8e44ad','#e67e22','#e
 function drawPin(c,p,z,sel,exp){ const s=(exp?11:15)/z; c.save(); c.translate(p.x,p.y); c.fillStyle='rgba(0,0,0,.35)'; c.beginPath(); c.ellipse(1/z,1/z,s*.45,s*.18,0,0,7); c.fill();
  c.beginPath(); c.moveTo(0,0); c.bezierCurveTo(-s*.9,-s*1.1,-s*.95,-s*2.3,0,-s*2.3); c.bezierCurveTo(s*.95,-s*2.3,s*.9,-s*1.1,0,0); c.fillStyle=sel?'#ffe7a8':(p.col||'#d6a44c'); c.fill(); c.lineWidth=1.6/z; c.strokeStyle='#1b140d'; c.stroke();
  c.fillStyle='#1b140d'; iconPath(c,p.kind||'punto',0,-s*1.55,s*.55);
- if(p.dm&&!exp){ c.beginPath(); c.arc(s*.78,-s*2.15,s*.44,0,7); c.fillStyle='#7a1f36'; c.fill(); c.lineWidth=1/z; c.strokeStyle='#f3ead6'; c.stroke(); c.fillStyle='#f3ead6'; c.font=`700 ${s*.4}px "IBM Plex Mono"`; c.textAlign='center'; c.textBaseline='middle'; c.fillText('DM',s*.78,-s*2.13); }
+ if(p.dm&&!exp){ c.beginPath(); c.arc(s*.78,-s*2.15,s*.44,0,7); c.fillStyle='#7a1f36'; c.fill(); c.lineWidth=1/z; c.strokeStyle='#f3ead6'; c.stroke(); c.fillStyle='#f3ead6'; c.font=`700 ${s*.4}px "Alegreya Sans"`; c.textAlign='center'; c.textBaseline='middle'; c.fillText('DM',s*.78,-s*2.13); }
  if(p.name){ c.font=`600 ${12/z}px "Alegreya Sans"`; c.textAlign='center'; c.textBaseline='top'; c.lineWidth=3/z; c.strokeStyle='rgba(15,12,10,.85)'; c.strokeText(p.name,0,4/z); c.fillStyle='#f6ecd6'; c.fillText(p.name,0,4/z); } c.restore(); }
 
 /* ---------- Render por capas ---------- */
@@ -347,7 +347,7 @@ function overlay(c){ const m=SD.map, z=SD.view.z; c.save(); c.setTransform(SD.dp
  if(SD.ruler){ const {a,b}=SD.ruler; c.beginPath(); c.moveTo(a.x,a.y); c.lineTo(b.x,b.y); c.lineWidth=3/z; c.strokeStyle='rgba(0,0,0,.6)'; c.stroke(); c.setLineDash([8/z,6/z]); c.lineWidth=1.6/z; c.strokeStyle='#ffd27a'; c.stroke(); c.setLineDash([]);
   for(const p of [a,b]){ c.beginPath(); c.arc(p.x,p.y,4/z,0,7); c.fillStyle='#ffd27a'; c.fill(); }
   const d=Math.hypot(b.x-a.x,b.y-a.y)/m.grid.size*m.scale, txt=`${d<10?d.toFixed(1):Math.round(d)} ${m.unit}`+(m.unit==='km'&&d>5?` · ${(d/38).toFixed(1)} días`:'')+(m.unit==='m'?` · ${Math.round(d/m.scale)} casillas`:'');
-  c.font=`600 ${13/z}px "IBM Plex Mono"`; const tw=c.measureText(txt).width; c.fillStyle='rgba(15,12,10,.85)'; c.fillRect(b.x+10/z,b.y-24/z,tw+14/z,22/z); c.fillStyle='#ffd27a'; c.textBaseline='middle'; c.fillText(txt,b.x+17/z,b.y-13/z); }
+  c.font=`600 ${13/z}px "Alegreya Sans"`; const tw=c.measureText(txt).width; c.fillStyle='rgba(15,12,10,.85)'; c.fillRect(b.x+10/z,b.y-24/z,tw+14/z,22/z); c.fillStyle='#ffd27a'; c.textBaseline='middle'; c.fillText(txt,b.x+17/z,b.y-13/z); }
  if(SD.marq){ const q=SD.marq, x=Math.min(q.a.x,q.b.x), y=Math.min(q.a.y,q.b.y), w=Math.abs(q.b.x-q.a.x), hh=Math.abs(q.b.y-q.a.y); c.fillStyle='rgba(255,210,122,.08)'; c.fillRect(x,y,w,hh); c.lineWidth=1/z; c.strokeStyle='#ffd27a'; c.setLineDash([5/z,4/z]); c.strokeRect(x,y,w,hh); c.setLineDash([]); }
  const S=SD.sel; if(S.length){ c.lineWidth=1/z; c.strokeStyle='rgba(255,210,122,.55)'; c.setLineDash([3/z,3/z]);
   if(S.length>1) for(const s of S){ const b=selBox(s); c.save(); c.translate(b.cx,b.cy); c.rotate(b.r); c.strokeRect(-b.w/2,-b.h/2,b.w,b.h); c.restore(); }

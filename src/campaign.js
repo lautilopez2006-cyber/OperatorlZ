@@ -43,7 +43,7 @@ const CampShare={
    ${[['location','Lugar'],['faction','Facción'],['appearance','Apariencia'],['personality','Personalidad'],['quirk','Manía o voz']].filter(([k])=>n[k]).map(([k,t])=>`<div class="tr"><b>${t}</b><div>${esc(n[k])}</div></div>`).join('')||'<p class="muted">Sin más datos.</p>'}`}); return; }
   if(it.kind==='pdf'&&camp&&Auth.camp(camp)?.role==='dm'&&it.man&&Store.get('manuals',it.man)){ LB.open=it.man; LB.page=0; go('biblioteca'); return; }
   try{ const b=await this.fetchBlob(camp,it), url=URL.createObjectURL(b);
-   if(isImg(it)){ const md=modal({title:it.title||'Imagen',wide:true,body:`<img src="${url}" alt="${esc(it.title||'')}" style="width:100%;height:auto;border-radius:10px;display:block"><div class="row" style="margin-top:10px"><a class="btn" href="${url}" download="${esc((it.title||'imagen').replace(/[\\/:*?"<>|]+/g,' '))}.${(b.type.split('/')[1]||'png').replace('jpeg','jpg')}">${I.download||''} Descargar</a></div>`}); return; }
+   if(isImg(it)){ const md=modal({title:it.title||'Imagen',wide:true,body:`<img src="${url}" alt="${esc(it.title||'')}" style="width:100%;height:auto;border-radius:3px;display:block"><div class="row" style="margin-top:10px"><a class="btn" href="${url}" download="${esc((it.title||'imagen').replace(/[\\/:*?"<>|]+/g,' '))}.${(b.type.split('/')[1]||'png').replace('jpeg','jpg')}">${I.download||''} Descargar</a></div>`}); return; }
    const w=window.open(url,'_blank'); if(!w){ const a=document.createElement('a'); a.href=url; a.download=it.fname||it.title||'archivo'; document.body.append(a); a.click(); a.remove(); }
    setTimeout(()=>URL.revokeObjectURL(url),120000); }
   catch(e){ toast(e.message||'No pude abrir ese archivo.','bad'); } },

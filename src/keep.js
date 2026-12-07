@@ -51,12 +51,12 @@ function vBestiario(v){
  <div class="split"><div><div class="row" style="justify-content:space-between;margin-bottom:6px"><small class="muted" id="bcount"></small><select class="sel" id="bsort" style="width:auto;padding:4px 8px;font-size:.85rem" aria-label="Ordenar"><option value="nombre">Por nombre</option><option value="vd" ${BS.sort==='vd'?'selected':''}>Por VD</option></select></div><div class="list" id="blist"></div></div><div id="bdetail"></div></div>`;
  const list=()=>{ const l=filteredMonsters(); if(!BS.sel||!l.find(m=>m.id===BS.sel)) BS.sel=l[0]?.id||null;
   $('#bcount').textContent=`${l.length} criaturas`;
-  $('#blist').innerHTML=l.map(m=>`<div class="li ${m.id===BS.sel?'on':''}" data-id="${esc(m.id)}"><span class="cr">${esc(m.cr)}</span><span class="nm">${esc(m.name)}</span>${m.source!=='SRD'?'<span class="tag hb">HB</span>':m._mod?'<span class="tag mod">MOD</span>':''}</div>`).join('')||'<div class="empty">Ninguna criatura coincide con los filtros.</div>';
+  $('#blist').innerHTML=l.map(m=>`<div class="li ${m.id===BS.sel?'on':''}" data-id="${esc(m.id)}"><span class="cr">${esc(m.cr)}</span><span class="nm">${esc(m.name)}</span>${m.source!=='SRD'?'<span class="tag hb">HB</span>':m._mod?'<span class="tag mod">MOD</span>':''}</div>`).join('')||'<div class="empty">Ninguna criatura coincide.</div>';
   detail(); };
  const detail=()=>{ const m=allMonsters().find(x=>x.id===BS.sel); const d=$('#bdetail');
-  if(!m){ d.innerHTML='<div class="empty"><div class="h3">Elige una criatura</div>o crea una nueva de tu cosecha.</div>'; return; }
+  if(!m){ d.innerHTML='<div class="empty">Elegí una criatura.</div>'; return; }
   d.innerHTML=`<div class="row" style="margin-bottom:12px"><input class="inp" id="bqty" type="number" min="1" max="20" value="1" style="width:70px" aria-label="Cantidad"><button class="btn pri" id="badd">${I.swords} Al combate</button><button class="btn" id="bedit">${I.edit} ${m.source==='SRD'?'Modificar':'Editar'}</button><button class="btn" id="bdup">${I.copy} Duplicar</button>${m._mod?`<button class="btn" id="breset">${I.undo} Restaurar oficial</button>`:''}${m.source!=='SRD'?`<button class="btn danger" id="bdel">${I.trash} Eliminar</button>`:''}</div>${statblock(m)}`;
-  d.firstElementChild.nextElementSibling.style.animation='rise .4s cubic-bezier(.2,.8,.2,1)';
+
   $('#badd').onclick=()=>{ const q=clamp(Number($('#bqty').value)||1,1,20); addMonstersToCombat(m,q); toast(`${q} × ${m.name} añadido al combate.`); };
   $('#bedit').onclick=()=>editMonster(m);
   $('#bdup').onclick=()=>{ const c=clone(m); delete c._mod; c.id='hb-'+uid(); c.name=m.name+' (variante)'; c.source='Homebrew'; Store.put('monsters',c); BS.sel=c.id; editMonster(c); };
@@ -123,7 +123,7 @@ function vCombate(v){
  const diff=!lv.length?'Agrega personajes para calcular':xp===0?'Sin enemigos':xp<=budget[0]?'Bajo':xp<=budget[1]?'Moderado':xp<=budget[2]?'Alto':'Supera el alto: muy peligroso';
  v.innerHTML=`
  <div class="cb-head">
-  <div class="round"><div><small class="muted" style="font-size:.7rem;letter-spacing:.14em">RONDA</small><br><b id="rnd">${c.round}</b></div><div style="min-width:0"><small class="muted" style="font-size:.7rem;letter-spacing:.14em">TURNO DE</small><div style="font:400 1.2rem var(--f-disp)">${cur?esc(cur.name):'—'}</div></div></div>
+  <h2 class="rnd-t">${c.active?`Ronda <span id="rnd">${c.round}</span>`:'Sin empezar'}<small>${cur?'Turno de '+esc(cur.name):c.list.length?c.list.length+' en la lista':'Lista vacía'}</small></h2>
   <button class="btn" id="cprev" ${!c.active?'disabled':''}>${I.prev} Anterior</button>
   <button class="btn pri" id="cnext">${I.next} ${c.active?'Siguiente turno':'Empezar combate'} <kbd style="color:inherit;border-color:currentColor;opacity:.7">N</kbd></button>
   <button class="btn" id="cinit">${I.d20} Tirar iniciativa</button>
@@ -132,14 +132,14 @@ function vCombate(v){
   <button class="btn" id="cpcs">${I.users} Grupo</button>
   <button class="btn danger" id="cend">${I.x} Terminar</button>
  </div>
- <div class="init" id="clist">${c.list.length?c.list.map((x,i)=>cRow(x,i===c.turn&&c.active)).join(''):`<div class="empty"><div class="h3">Ningún combatiente</div>Añade al grupo, criaturas del bestiario o PNJ. La iniciativa se tira con un clic y el orden se arma solo.<div class="row" style="justify-content:center;margin-top:12px"><button class="btn pri" data-go="bestiario">${I.skull} Ir al bestiario</button><button class="btn" id="cpcs2">${I.users} Añadir el grupo</button></div></div>`}</div>
+ <div class="init" id="clist">${c.list.length?c.list.map((x,i)=>cRow(x,i===c.turn&&c.active)).join(''):`<div class="empty"><div class="h3">Sin combatientes.</div>Sumá al grupo o criaturas del bestiario.<div class="row" style="margin-top:8px"><button class="btn pri" data-go="bestiario">${I.skull} Ir al bestiario</button><button class="btn" id="cpcs2">${I.users} Añadir el grupo</button></div></div>`}</div>
  <div class="cols2" style="margin-top:18px">
   <div class="panel"><h3 class="h3" style="margin-bottom:10px">Dificultad</h3>
    <div class="diff"><span class="mono">${xp.toLocaleString('es')} PX</span><div class="meter"><i style="width:${budget[2]?clamp(xp/budget[2]*100,0,100):0}%"></i></div><b>${diff}</b></div>
    <p class="muted" style="font-size:.85rem;margin:8px 0 0">Grupo de ${lv.length} (${lv.join(', ')||'—'}). Presupuesto: bajo ${budget[0].toLocaleString('es')} · moderado ${budget[1].toLocaleString('es')} · alto ${budget[2].toLocaleString('es')} PX.</p>
    <hr class="rule"><div class="row"><label class="f" style="flex-direction:row;align-items:center;gap:8px"><span>PG de criaturas</span><select class="sel" id="chp" style="width:auto"><option value="avg">Promedio</option><option value="roll" ${c.hpMode==='roll'?'selected':''}>Tirados</option></select></label><button class="btn sm" id="cclean">${I.trash} Quitar derrotados</button></div>
   </div>
-  <div class="panel"><h3 class="h3" style="margin-bottom:10px">Registro</h3><div class="log">${c.log.map(l=>`<div>${esc(l)}</div>`).join('')||'<span class="muted">Los daños, curas y turnos aparecen aquí.</span>'}</div></div>
+  <div class="panel"><h3 class="h3" style="margin-bottom:10px">Registro</h3><div class="log">${c.log.map(l=>`<div>${esc(l)}</div>`).join('')||'<span class="muted">Sin registros.</span>'}</div></div>
  </div>`;
  const rer=()=>{ saveCombat(); render(true); };
  $('#cnext').onclick=nextTurn; $('#cprev').onclick=()=>{ if(!c.active) return; c.turn--; if(c.turn<0){ c.turn=c.list.length-1; c.round=Math.max(1,c.round-1);} rer(); };
@@ -177,7 +177,7 @@ function cRow(x,isCur){
   <div class="hpw"><div class="nums">${x.hp}<span class="muted">/${x.max}</span>${x.tmp?` <span style="color:var(--info)">+${x.tmp}</span>`:''}</div><div class="hpbar"><i style="width:${pct}%;background:${col}"></i></div>
    <div class="row"><input class="inp mono" name="amt" type="number" inputmode="numeric" min="0" placeholder="PG" aria-label="Cantidad de PG"><button class="btn sm danger" data-a="dmg" title="Aplicar daño">Daño</button><button class="btn sm" data-a="heal" title="Curar">Curar</button><button class="btn sm" data-a="tmp" title="PG temporales">Temp</button></div></div>
   <div class="conds">${x.conc?'<span class="cchip conc" data-a="conc" title="Quitar concentración">Concentración</span>':''}${(x.conds||[]).map((k,i)=>`<span class="cchip" data-a="rmcond" data-i="${i}" title="Quitar">${esc(k.n)}${k.r?` · ${k.r}`:''} ×</span>`).join('')}
-   ${x.kind==='pj'&&x.hp<=0?`<span class="cchip" data-a="ds" data-k="s" style="background:color-mix(in srgb,var(--ok) 20%,transparent);color:#bfe9c9">Éxitos ${'●'.repeat(x.ds?.s||0)}${'○'.repeat(3-(x.ds?.s||0))}</span><span class="cchip" data-a="ds" data-k="f" style="background:color-mix(in srgb,var(--bad) 20%,transparent);color:#f5b9b1">Fallos ${'●'.repeat(x.ds?.f||0)}${'○'.repeat(3-(x.ds?.f||0))}</span>`:''}</div>
+   ${x.kind==='pj'&&x.hp<=0?`<span class="cchip ds" data-a="ds" data-k="s">Éxitos ${'●'.repeat(x.ds?.s||0)}${'○'.repeat(3-(x.ds?.s||0))}</span><span class="cchip ds f" data-a="ds" data-k="f">Fallos ${'●'.repeat(x.ds?.f||0)}${'○'.repeat(3-(x.ds?.f||0))}</span>`:''}</div>
   <div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm" data-a="cond">${I.plus} Estado</button><button class="btn sm icon" data-a="conc" title="Concentración" aria-label="Concentración">${I.flame}</button><button class="btn sm icon danger" data-a="del" title="Quitar" aria-label="Quitar del combate">${I.x}</button></div>
  </div>`;
 }

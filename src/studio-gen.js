@@ -18,7 +18,7 @@ function blob(m,tex,x,y,r,alpha=1,erase){ const S=Math.ceil(r*2), c=mkC(S,S), g=
  if('filter' in g) g.filter=`blur(${Math.max(1,r*.08)}px)`; smooth(g,pts); g.fillStyle='#000'; g.fill(); if('filter' in g) g.filter='none';
  if(!erase){ g.globalCompositeOperation='source-in'; g.save(); g.translate(-(x-r),-(y-r)); g.fillStyle=texPattern(g,tex); g.fillRect(x-r,y-r,S,S); g.restore(); }
  SD.tg.save(); SD.tg.globalAlpha=alpha; if(erase) SD.tg.globalCompositeOperation='destination-out'; SD.tg.drawImage(c,x-r,y-r); SD.tg.restore(); }
-const mkLabel=(m,x,y,text,o={})=>m.labels.push(Object.assign({id:uid(),x,y,text,font:'Cinzel',size:20,color:'#2a2018',halo:1,hc:'#f3ead6',sp:3,curve:0,up:true,it:false,r:0},o));
+const mkLabel=(m,x,y,text,o={})=>m.labels.push(Object.assign({id:uid(),x,y,text,font:'Spectral',size:20,color:'#2a2018',halo:1,hc:'#f3ead6',sp:3,curve:0,up:true,it:false,r:0},o));
 const mkStamp=(m,k,x,y,s,R,o={})=>m.stamps.push(Object.assign({id:uid(),k,x:Math.round(x),y:Math.round(y),s:Math.round(s),v:(R()*8)|0,r:0},R()<.5&&STAMPS[k].side?{f:1}:{},o));
 
 async function stGenerate(m,fresh){ toast('Generando el mapa…'); await new Promise(r=>setTimeout(r,40)); const seed=(Math.random()*1e9)|0, R=srng(seed);
@@ -108,7 +108,7 @@ function genDungeon2(m,R){ const G=m.grid.size, W=Math.floor(m.w/G), H=Math.floo
  const used=new Set(); doors.forEach(([rx,ry,cx,cy])=>{ const key=rx+','+ry; if(used.has(key)||R()<.35) return; used.add(key); const x=(rx+cx+1)/2*G, y=(ry+cy+1)/2*G; mkStamp(m,'puerta_t',x,y,STAMPS.puerta_t.sz*G*.85,R,{r:ry===cy?Math.PI/2:0}); });
  const S=(k,x,y,sc=1,o={})=>mkStamp(m,k,x*G,y*G,STAMPS[k].sz*G*sc,R,o);
  const big=rooms.slice().sort((a,b)=>b.w*b.h-a.w*a.h)[0];
- rooms.forEach((r,i)=>{ const X=r.x, Y=r.y; mkLabel(m,(X+.55)*G,(Y+.55)*G,String(i+1),{size:Math.round(G*.42),sp:0,color:'#f3ead6',hc:'#1b140d',halo:1,font:'Cinzel'});
+ rooms.forEach((r,i)=>{ const X=r.x, Y=r.y; mkLabel(m,(X+.55)*G,(Y+.55)*G,String(i+1),{size:Math.round(G*.42),sp:0,color:'#f3ead6',hc:'#1b140d',halo:1,font:'Spectral'});
   if(i===0) S('escalera_t',X+r.w/2,Y+r.h/2,.9);
   if(r===big){ S('altar_t',r.cx+.5,Y+1,1); S('sarcofago_t',r.cx+.5,r.cy+1.2,1); }
   if(r.w>=6&&r.h>=5) for(const [dx,dy] of [[1.5,1.5],[r.w-1.5,1.5],[1.5,r.h-1.5],[r.w-1.5,r.h-1.5]]) S('columna_t',X+dx,Y+dy,.8);
@@ -138,4 +138,4 @@ function genCity(m,R){ const G=m.grid.size, gw=Math.ceil(m.w/8), gh=Math.ceil(m.
  const ring=[]; const WR=town*1.12; for(let i=0;i<10;i++){ const a=i/10*Math.PI*2; ring.push([clamp(cx+Math.cos(a)*WR*(1+(R()-.5)*.12),G,m.w-G),clamp(cy+Math.sin(a)*WR*(.85+(R()-.5)*.12),G,m.h-G)]); }
  m.paths.push({id:uid(),t:'muro',w:pathWidth(m,'muro')*1.6,pts:[...ring,ring[0]].map(p=>[Math.round(p[0]),Math.round(p[1])])}); ring.forEach((p,i)=>{ if(i%2===0) mkStamp(m,'tejado_redondo_t',p[0],p[1],D('tejado_redondo_t')*.7,R); });
  for(let t=0;t<700;t++){ const x=R()*m.w, y=R()*m.h, d=Math.hypot(x-cx,(y-cy)/.85); if(d<WR*1.05) { if(R()>.04) continue; } const k=R()<.25?'pino_t':'arbol_t', s=D(k)*(.8+R()*.5); if(!free(x,y,s*.35)) continue; houses.push([x,y,s*.35]); mkStamp(m,k,x,y,s,R,{r:R()*6.3}); }
- mkLabel(m,cx,cy-plaza-G*1.2,fname(R),{size:Math.round(G*1.1),sp:10,font:'Cinzel Decorative',color:'#2a2018',halo:1}); m.fx.dark=0; }
+ mkLabel(m,cx,cy-plaza-G*1.2,fname(R),{size:Math.round(G*1.1),sp:10,font:'Spectral',color:'#2a2018',halo:1}); m.fx.dark=0; }

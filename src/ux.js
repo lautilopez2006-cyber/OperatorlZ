@@ -17,7 +17,7 @@ function buildNav(){
  nav.innerHTML=MODE_NAV[m].map(([s,ks])=>`<div class="nav-sec">${s}</div>`+ks.filter(k=>ROUTES[k]).map(k=>`<a href="#${k}" data-r="${k}">${I[ROUTES[k].i]}<span>${ROUTES[k].t}</span><span class="cnt" data-cnt="${k}"></span></a>`).join('')).join('');
  const tb=$('.tabbar'); if(tb){ const tabs=MODE_TABS[m];
   tb.style.gridTemplateColumns=`repeat(${tabs.length+(m==='player'?2:1)},1fr)`;
-  tb.innerHTML=tabs.map(k=>`<a href="#${k}" data-t="${k}">${I[ROUTES[k].i]}${k==='mesa'?'Inicio':k==='jugador'?'Personajes':ROUTES[k].t}</a>`).join('')+(m==='player'?`<button id="tbDice">${I.d20}Dados</button>`:'')+`<button id="moreBtn">${I.more}Más</button>`;
+  tb.innerHTML=tabs.map(k=>`<a href="#${k}" data-t="${k}">${I[ROUTES[k].i]}${k==='mesa'?'Sesión':k==='jugador'?'Personajes':ROUTES[k].t}</a>`).join('')+(m==='player'?`<button id="tbDice">${I.d20}Dados</button>`:'')+`<button id="moreBtn">${I.more}Más</button>`;
   $('#moreBtn').onclick=()=>$('#rail').classList.toggle('open'); $('#tbDice')?.addEventListener('click',diceTray); }
  const sw=$('#modeSw'); if(sw) $$('button',sw).forEach(b=>{ b.classList.toggle('on',b.dataset.mode===m); b.setAttribute('aria-pressed',b.dataset.mode===m); });
  const bs=$('.brand small'); if(bs) bs.textContent=m==='player'?'Modo jugador':'Pantalla del DM';
@@ -50,13 +50,9 @@ function acctMenu(){
 function settingsModal(){
  const q=FX.q==='alto'?'alto':'bajo';
  const md=modal({title:'Ajustes',body:`
-  <div class="set"><div><b>Animaciones</b><small class="muted">Las completas suman fondo en movimiento, transiciones y efectos 3D. Usan más batería.</small></div><div class="seg sm"><button data-fx="bajo" class="${q==='bajo'?'on':''}">Livianas</button><button data-fx="alto" class="${q==='alto'?'on':''}">Completas</button></div></div>
-  <div class="set set-theme"><div><b>Tema</b><small class="muted">Cambia los colores y el fondo de la app.</small></div><div class="themes">${PLANES.map(p=>`<button data-theme="${p.id}" class="${p.id===curPlane?'on':''}" title="${esc(p.sub)}"><i style="background:${p.c}"></i>${esc(p.name)}</button>`).join('')}</div></div>
   <div class="set"><div><b>Modo</b><small class="muted">El modo jugador muestra solo tus personajes, el compendio y los manuales.</small></div><div class="seg sm"><button data-md="dm" class="${getMode()==='dm'?'on':''}">DM</button><button data-md="player" class="${getMode()==='player'?'on':''}">Jugador</button></div></div>
   <div class="set"><div><b>Atajos de teclado</b><small class="muted"><kbd>/</kbd> buscar · <kbd>D</kbd> dados · <kbd>N</kbd> siguiente turno · <kbd>Q</kbd> rueda de mando · <kbd>Ctrl</kbd>+<kbd>K</kbd> buscar</small></div></div>
   <div class="set"><div><b>Datos</b><small class="muted">${Auth.on?`Sincronizado con la cuenta @${esc(Auth.user.uname)}.`:'Sin cuenta: todo queda en este navegador. Creá una cuenta para usarlo en otros dispositivos.'}</small></div>${Auth.on?'':`<button class="btn sm pri" data-auth="register">Crear cuenta</button>`}</div>`});
- $$('[data-fx]',md.el).forEach(b=>b.onclick=()=>{ FX.q=b.dataset.fx; FX.auto=false; lsSet('oz:fxq',FX.q); fxApply(); GL.start(); GL.draw(); $$('[data-fx]',md.el).forEach(x=>x.classList.toggle('on',x===b)); });
- $$('[data-theme]',md.el).forEach(b=>b.onclick=()=>{ applyPlane(b.dataset.theme,true); $$('[data-theme]',md.el).forEach(x=>x.classList.toggle('on',x===b)); });
  $$('[data-md]',md.el).forEach(b=>b.onclick=()=>{ setMode(b.dataset.md); $$('[data-md]',md.el).forEach(x=>x.classList.toggle('on',x===b)); });
 }
 function welcome(){
@@ -100,18 +96,13 @@ counts=function(){ _countsUX(); const el=$('[data-cnt="jugador"]'); if(el) el.te
 /* Novedad para quien ya usaba la app sin cuenta */
 const _vMesaUX=vMesa;
 vMesa=function(v){ _vMesaUX(v);
- const w=$('.wrap',v), hero=$('.hero',w), grp=hero&&hero.nextElementSibling; if(hero&&grp) w.insertBefore(grp,hero);
- if(Auth.on||lsGet('oz:newsAcc',0)) return;
- const n=document.createElement('div'); n.className='panel news'; n.style.setProperty('--i',0);
- n.innerHTML=`<span class="ico">${I.users}</span><div><b>Nuevo: cuentas y fichas compartidas</b><div class="muted" style="font-size:.9rem">Creá una cuenta y todo lo que tenés acá (personajes, PNJ, mapas, wiki importada) pasa a estar en todos tus dispositivos. Después invitá a tus jugadores con un código para que cada uno lleve su ficha.</div></div><div class="row" style="flex-wrap:nowrap"><button class="btn pri sm" data-auth="register">Crear cuenta</button><button class="btn ghost sm" id="newsX" aria-label="Cerrar">${I.x}</button></div>`;
- $('.wrap',v).prepend(n); $('#newsX',n).onclick=()=>{ lsSet('oz:newsAcc',1); n.remove(); };
 };
 
 /* ----- Modo jugador: sin estadísticas de monstruos ni secciones del DM ----- */
 const isPlayer=()=>getMode()==='player';
 const DM_ONLY_ROUTES=['mesa','combate','personajes','pnj','mapas','campana','bestiario'];
 function vDMOnly(v,k){
- v.innerHTML=`<div class="wrap"><div class="empty"><div class="h3">${k==='bestiario'?'Los monstruos los ve solo el DM':'Esta sección es del DM'}</div>${k==='bestiario'?'En modo jugador no se muestran las estadísticas de los monstruos, para no arruinar las sorpresas de la mesa.':'En modo jugador tenés tus personajes, el compendio y los manuales.'}
+ v.innerHTML=`<div class="wrap"><div class="empty"><div class="h3">${k==='bestiario'?'Los monstruos los ve solo el DM':'Esta sección es del DM'}</div>${k==='bestiario'?'En modo jugador no se muestran sus estadísticas.':'En modo jugador tenés tus personajes, el compendio y los manuales.'}
   <div class="row" style="justify-content:center;margin-top:12px"><button class="btn pri" data-go="jugador">${I.user} Mis personajes</button><button class="btn" data-go="wiki">${I.compass} Compendio</button></div></div></div>`; }
 Object.defineProperty(ROUTES.wiki,'s',{get(){ return isPlayer()?'Hechizos, especies, clases y reglas':'Monstruos, hechizos, clases y reglas'; },configurable:true});
 const _findEntryPM=findEntry;

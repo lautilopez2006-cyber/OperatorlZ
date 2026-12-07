@@ -120,10 +120,10 @@ function drawScene(ctx,W,H,view,opt={}){
  const S=(cx,cy)=>[vx+cx*cs,vy+cy*cs];
  ctx.textAlign='center'; ctx.textBaseline='middle';
  if(MS.showReg) for(const r of Ed.regLabels){ const fs=clamp(Math.sqrt(r.n)*cs*.22,9,64); if(fs<9) continue; const [sx,sy]=S(r.x,r.y);
-  ctx.font=`400 ${fs}px 'Marcellus SC', Georgia, serif`; ctx.letterSpacing=(fs*.18)+'px'; ctx.lineWidth=Math.max(2,fs/7); ctx.strokeStyle='rgba(10,8,14,.7)'; ctx.strokeText(r.name.toUpperCase(),sx,sy); ctx.fillStyle=r.color; ctx.fillText(r.name.toUpperCase(),sx,sy); }
+  ctx.font=`400 ${fs}px 'Spectral', Georgia, serif`; ctx.letterSpacing=(fs*.18)+'px'; ctx.lineWidth=Math.max(2,fs/7); ctx.strokeStyle='rgba(10,8,14,.7)'; ctx.strokeText(r.name.toUpperCase(),sx,sy); ctx.fillStyle=r.color; ctx.fillText(r.name.toUpperCase(),sx,sy); }
  ctx.letterSpacing='0px';
  for(const l of m.labels||[]){ const fs=Math.max(8,l.size*cs*.55); const [sx,sy]=S(l.x+.5,l.y+.5); if(sx<-300||sx>W+300||sy<-60||sy>H+60) continue;
-  ctx.font=`${l.italic?'italic ':''}500 ${fs}px 'Alegreya Sans', system-ui, sans-serif`; ctx.lineWidth=Math.max(2.5,fs/5); ctx.strokeStyle='rgba(12,10,16,.82)'; ctx.strokeText(l.text,sx,sy); ctx.fillStyle='#f6efe1'; ctx.fillText(l.text,sx,sy);
+  ctx.font=`${l.italic?'italic ':''}500 ${fs}px 'Alegreya Sans', Georgia, sans-serif`; ctx.lineWidth=Math.max(2.5,fs/5); ctx.strokeStyle='rgba(12,10,16,.82)'; ctx.strokeText(l.text,sx,sy); ctx.fillStyle='#f6efe1'; ctx.fillText(l.text,sx,sy);
   if(opt.sel===l){ const tw=ctx.measureText(l.text).width; ctx.strokeStyle=acc; ctx.lineWidth=1.5; ctx.setLineDash([4,3]); ctx.strokeRect(sx-tw/2-6,sy-fs/2-4,tw+12,fs+8); ctx.setLineDash([]); } }
  const ms=clamp(cs*.42,8,17);
  for(const k of m.markers||[]){ const [sx,sy]=S(k.x+.5,k.y+.5); if(sx<-40||sx>W+40||sy<-40||sy>H+40) continue;
@@ -131,16 +131,16 @@ function drawScene(ctx,W,H,view,opt={}){
   ctx.fillStyle=panel; ctx.strokeStyle=k.link?acc:ink; ctx.lineWidth=k.link?2.4:1.4; ctx.beginPath(); ctx.arc(sx,sy,ms*1.2,0,7); ctx.fill(); ctx.stroke();
   ctx.fillStyle=acc; iconPath(ctx,k.kind,sx,sy,ms*.78);
   if(opt.sel===k){ ctx.strokeStyle=acc; ctx.lineWidth=2; ctx.beginPath(); ctx.arc(sx,sy,ms*1.2+5,0,7); ctx.stroke(); }
-  if(k.name&&cs>=10){ const fs=clamp(cs*.42,10,16); ctx.font=`600 ${fs}px 'Alegreya Sans', system-ui, sans-serif`; ctx.lineWidth=3; ctx.strokeStyle='rgba(12,10,16,.85)'; ctx.strokeText(k.name,sx,sy+ms*1.2+fs*.75); ctx.fillStyle='#f6efe1'; ctx.fillText(k.name,sx,sy+ms*1.2+fs*.75); } }
+  if(k.name&&cs>=10){ const fs=clamp(cs*.42,10,16); ctx.font=`600 ${fs}px 'Alegreya Sans', Georgia, sans-serif`; ctx.lineWidth=3; ctx.strokeStyle='rgba(12,10,16,.85)'; ctx.strokeText(k.name,sx,sy+ms*1.2+fs*.75); ctx.fillStyle='#f6efe1'; ctx.fillText(k.name,sx,sy+ms*1.2+fs*.75); } }
  if(opt.export) return;
  if(Ed.hover&&['pincel','region','rellenar','etiqueta','marcador'].includes(MS.tool)){ const b=['pincel','region'].includes(MS.tool)?MS.brush:1, o=Math.floor((b-1)/2); const [sx,sy]=S(Ed.hover.x-o,Ed.hover.y-o);
   ctx.strokeStyle=acc; ctx.lineWidth=1.5; ctx.strokeRect(sx,sy,b*cs,b*cs); }
  if(Ed.ruler){ const [ax,ay]=S(Ed.ruler.a.x+.5,Ed.ruler.a.y+.5), [bx,by]=S(Ed.ruler.b.x+.5,Ed.ruler.b.y+.5);
   ctx.strokeStyle=acc; ctx.lineWidth=2.5; ctx.setLineDash([8,6]); ctx.beginPath(); ctx.moveTo(ax,ay); ctx.lineTo(bx,by); ctx.stroke(); ctx.setLineDash([]);
   ctx.fillStyle=acc; for(const [px,py] of [[ax,ay],[bx,by]]){ ctx.beginPath(); ctx.arc(px,py,5,0,7); ctx.fill(); }
-  const t=rulerText(); ctx.font="600 13px 'IBM Plex Mono', monospace"; const tw=ctx.measureText(t).width; const lx=(ax+bx)/2, ly=(ay+by)/2-20;
+  const t=rulerText(); ctx.font="600 13px 'Alegreya Sans', Georgia, sans-serif"; const tw=ctx.measureText(t).width; const lx=(ax+bx)/2, ly=(ay+by)/2-20;
   ctx.fillStyle=panel; ctx.strokeStyle=acc; ctx.lineWidth=1; ctx.beginPath(); ctx.roundRect?ctx.roundRect(lx-tw/2-10,ly-13,tw+20,26,8):ctx.rect(lx-tw/2-10,ly-13,tw+20,26); ctx.fill(); ctx.stroke(); ctx.fillStyle=ink; ctx.fillText(t,lx,ly); }
- if(cs>=16){ ctx.font="500 10px 'IBM Plex Mono', monospace"; ctx.fillStyle=css.getPropertyValue('--ink3').trim();
+ if(cs>=16){ ctx.font="500 10px 'Alegreya Sans', Georgia, sans-serif"; ctx.fillStyle=css.getPropertyValue('--ink3').trim();
   const step=cs<24?2:1; for(let i=0;i<m.w;i+=step){ const sx=vx+(i+.5)*cs; if(sx<20||sx>W) continue; ctx.fillText(colName(i),sx,Math.max(8,vy-9)); }
   ctx.textAlign='right'; for(let j=0;j<m.h;j+=step){ const sy=vy+(j+.5)*cs; if(sy<20||sy>H) continue; ctx.fillText(String(j+1),Math.max(22,vx-6),sy); } ctx.textAlign='center'; }
 }
@@ -168,7 +168,7 @@ function doUndo(){ const u=Ed.undo.pop(); if(!u){ toast('No hay nada que deshace
 function saveMap(ms=900){ if(Ed.map) Store.put('maps',Ed.map,ms); }
 function hitTest(sx,sy){ const m=Ed.map, cs=C*Ed.view.z, ms=clamp(cs*.42,8,17)*1.3;
  for(const k of [...(m.markers||[])].reverse()){ const px=Ed.view.x+(k.x+.5)*cs, py=Ed.view.y+(k.y+.5)*cs; if(Math.hypot(px-sx,py-sy)<=ms+4) return {type:'marker',o:k}; }
- const ctx=Ed.ctx; for(const l of [...(m.labels||[])].reverse()){ const fs=Math.max(8,l.size*cs*.55); ctx.font=`500 ${fs}px 'Alegreya Sans', system-ui`; const tw=ctx.measureText(l.text).width; const px=Ed.view.x+(l.x+.5)*cs, py=Ed.view.y+(l.y+.5)*cs; if(Math.abs(sx-px)<=tw/2+6&&Math.abs(sy-py)<=fs/2+5) return {type:'label',o:l}; }
+ const ctx=Ed.ctx; for(const l of [...(m.labels||[])].reverse()){ const fs=Math.max(8,l.size*cs*.55); ctx.font=`500 ${fs}px 'Alegreya Sans', Georgia, sans-serif`; const tw=ctx.measureText(l.text).width; const px=Ed.view.x+(l.x+.5)*cs, py=Ed.view.y+(l.y+.5)*cs; if(Math.abs(sx-px)<=tw/2+6&&Math.abs(sy-py)<=fs/2+5) return {type:'label',o:l}; }
  return null; }
 
 function vMapas(v){

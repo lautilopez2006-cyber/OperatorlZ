@@ -22,7 +22,7 @@ const Tasks={
   const run=L.filter(t=>!t.paused), main=run[0]||L[0], p=this.pctOf(main), all=L.every(t=>t.paused);
   el.classList.add('on'); el.classList.toggle('open',this.open); el.classList.toggle('paused',all);
   el.innerHTML=`${this.open?`<div class="bgt-list"><div class="bgt-lh">Tareas en segundo plano</div>${L.map(t=>this.row(t)).join('')}</div>`:''}
-   <button class="bgt-pill" aria-expanded="${this.open}" aria-label="Tareas en segundo plano: ${esc(main.label)}"><span class="bgt-ic ${all?'':'spin'}">${all?'❚❚':''}</span>
+   <button class="bgt-pill" aria-expanded="${this.open}" aria-label="Tareas en segundo plano: ${esc(main.label)}"><span class="bgt-ic ${all?'':'spin'}">${all?'‖':''}</span>
     <span class="bgt-tx"><b>${esc(main.label)}</b><small>${all?'En pausa':esc(main.sub||'Trabajando…')}${p!=null?' · '+Math.round(p*100)+'%':''}</small></span>${L.length>1?`<span class="bgt-n">+${L.length-1}</span>`:''}
     <span class="bgt-bar ${p==null&&!all?'ind':''}"><i style="width:${p==null?100:p*100}%"></i></span></button>`;
   this.place(); }

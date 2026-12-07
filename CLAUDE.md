@@ -10,7 +10,7 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 ## Cómo está armado
 - **No hay frameworks ni bundler.** Es JavaScript y CSS planos que `build.sh` concatena en `index.html`.
 - `src/*.js` se concatenan **en el orden de `build.sh`**, todos en el mismo ámbito global. El orden importa: muchos archivos posteriores **envuelven funciones anteriores** (por ejemplo `vFicha=function(){…}` en `sheet-views.js`, u `OCR.run` envuelto en `libid.js` y `wikiimp.js`). Antes de cambiar una función, buscá con grep si otro archivo la reemplaza o la envuelve.
-- Si agregás un archivo nuevo en `src/`, sumalo a `build.sh` en el lugar correcto. Los `.css` también se listan ahí: `style.css`, `fx.css`, `studio.css` y `ux.css`, en ese orden.
+- Si agregás un archivo nuevo en `src/`, sumalo a `build.sh` en el lugar correcto. Los `.css` también se listan ahí: `style.css`, `fx.css`, `studio.css`, `ux.css` y `grimorio.css`, en ese orden.
 - `index.html` es **generado**: no lo edites a mano. Después de tocar `src/`, ejecutá `./build.sh` y commiteá también el `index.html` regenerado.
 - `worker.js` es el servidor de Cloudflare Workers. Sirve los archivos estáticos y responde `/api/*` con un Durable Object SQLite (`OzDB`): cuentas, sesiones, sincronización, archivos (blobs y PDF por partes), campañas y fichas compartidas. La configuración está en `wrangler.jsonc`.
 - `vendor/` tiene pdf.js, Tesseract (OCR en español e inglés) y html2canvas + jsPDF (descarga de la hoja en PDF), servidos localmente.
@@ -30,8 +30,9 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 | `players.js` | Campañas, sección de jugadores, `charMenu`, subir de nivel (`levelUp`), `SKILLS`, `COINS` |
 | `campaign.js` | Material de campaña (`CampShare`): PNJ, mapas, PDF, archivos, enlaces y notas que el DM comparte y decide si los jugadores ven |
 | `rules.js`, `sheet.js`, `sheet-views.js` | Ficha de personaje: reglas (`charRules`, `applyDerived`), editor y las vistas **Editar / Jugar / Hoja** |
-| `fx.js` | Efectos visuales, dado 3D, rueda de mando, combate cinematográfico |
-| `ux.js` | Modos **DM / Jugador** (`getMode()`), menú, cuenta, ajustes y bienvenida |
+| `fx.js` | Rueda de mando y daño arrastrando la barra de PG (los efectos visuales que tenía quedan apagados por `grimorio.js`) |
+| `ux.js` | Modos **DM / Jugador** (`getMode()`), menú, cuenta y ajustes |
+| `grimorio.js`, `grimorio.css` | Diseño "Grimorio de papel": apaga los efectos, pone el logo y los destacados de turno y 0 PG; estilos finales de todas las secciones |
 | `init.js` | Arranque |
 
 ## Decisiones ya tomadas
@@ -43,7 +44,8 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 - Una campaña puede tener **grupos** (tablas `cgroups`/`mgroups` en `worker.js`, `Camp.groups`/`Camp.charGroup` en `cloud.js`): cada jugador ve solo a los de su grupo, y el material y las fichas que prepara el DM pueden ser para un grupo. El servidor filtra lo que manda a cada jugador.
 - En **modo jugador** no se muestran monstruos ni las secciones del DM (bloque al final de `ux.js` e `init.js`).
 - El DM ve las fichas de sus jugadores pero no las edita; solo puede subirlas de nivel. El servidor (`worker.js`, `DM_FIELDS`) también lo hace cumplir.
-- Los antiguos "planos" ahora son solo un **Tema** visual que se elige en Ajustes (`applyPlane`, `data-plane`). Los mapas ya no se filtran por plano.
+- **Diseño "Grimorio de papel":** paleta cerrada en `:root` (`--papel`, `--papel-oscuro`, `--tinta`, `--tinta-suave`, `--rojo`, `--dorado`; el dorado nunca como texto). Títulos en Spectral, texto en Alegreya Sans. Radio máximo `--radio` (3px). Prohibido: degradados, sombras, `backdrop-filter`, emojis, grillas de tarjetas iguales, animaciones decorativas. Versalitas en etiquetas y encabezados de bloque, números tabulares en tablas y combate, regla roja (`--regla-roja`) bajo los títulos. Solo se anima (≤200 ms y respetando `prefers-reduced-motion`) el cambio de turno y llegar a 0 PG. Las listas son filas densas, no tarjetas.
+- Ya no hay Tema ni planos: `applyPlane` queda fijo y la app abre en **Sesión** (`vMesa`: grupo, bitácora y combate en curso). Las fuentes decorativas (Cinzel, etc.) existen solo como opción de texto en los mapas.
 - La vista Hoja tiene **Descargar PDF** (`sheetPdf` en `sheet-views.js`): arma un A4 por página a partir del diseño de escritorio, aunque se descargue desde el celular.
 - Sin cuenta, todo se guarda en el navegador (localStorage e IndexedDB). Con cuenta, se sincroniza.
 - No uses logos ni arte con marca registrada (por ejemplo, el logo de D&D).

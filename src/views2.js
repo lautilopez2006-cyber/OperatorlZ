@@ -11,7 +11,7 @@ function vPersonajes(v){
    <div class="hpbar" style="height:8px;margin-top:12px"><i style="width:${pct}%;background:${pct<30?'var(--bad)':pct<60?'var(--warn)':'var(--ok)'}"></i></div>
    <div class="row mono" style="justify-content:space-between;margin-top:10px;font-size:.88rem"><span>PG <b>${c.hp??c.max??'—'}</b>/${c.max||'—'}</span><span>CA <b>${c.ac||'—'}</b></span><span>Ini <b>${fm(mod(c.dex))}</b></span><span>PP <b>${c.pp||10+mod(c.wis)}</b></span></div>
    ${cls?`<div style="margin-top:10px"><span class="chip" data-cls="${cls.id}">${I.shield.replace('<svg','<svg width="13" height="13"')} Rasgos de ${esc(cls.name)}</span></div>`:''}</div>`; }).join('')}</div>`
- :`<div class="empty"><div class="h3">El grupo está vacío</div>Crea las fichas de tus jugadores para tener a mano PG, CA, salvaciones y notas.<div style="margin-top:12px"><button class="btn pri" id="pcnew2">${I.plus} Nuevo personaje</button></div></div>`}`;
+ :`<div class="empty"><div class="h3">Sin personajes.</div><div style="margin-top:12px"><button class="btn pri" id="pcnew2">${I.plus} Nuevo personaje</button></div></div>`}`;
  v.onclick=e=>{ const ch=e.target.closest('[data-cls]'); if(ch){ e.stopPropagation(); CL.sel=ch.dataset.cls; CL.lvl=Store.list('characters').find(c=>CLASSES.find(k=>k.id===ch.dataset.cls)?.name===c.cls)?.level||1; go('clases'); return; }
   const cd=e.target.closest('.card[data-id]'); if(cd) editPC(Store.get('characters',cd.dataset.id)); };
  $('#pcnew',v)?.addEventListener('click',()=>editPC(null)); $('#pcnew2',v)?.addEventListener('click',()=>editPC(null));
@@ -53,16 +53,15 @@ function vPNJ(v){
   ${locs.length?`<select class="sel" id="nloc" style="width:auto" aria-label="Lugar"><option value="">Todos los lugares</option>${locs.map(l=>`<option ${l===NS.loc?'selected':''}>${esc(l)}</option>`).join('')}</select>`:''}
   <div style="flex:1"></div><button class="btn" id="nimp" title="Importar de Homebrewery">${I.download||''} Importar<span class="hide-m"> de Homebrewery</span></button><button class="btn" id="nrand">${I.sparkle} PNJ al azar</button><button class="btn pri" id="nnew">${I.plus} Nuevo PNJ</button></div><div id="ngrid"></div>`;
  const draw=()=>{ const q=norm(NS.q); const l=all.filter(n=>(!NS.att||n.att===NS.att)&&(!NS.loc||n.location===NS.loc)&&(!q||norm([n.name,n.role,n.faction,n.location,n.species].join(' ')).includes(q))).sort((a,b)=>(b.fav-a.fav)||(a.name||'').localeCompare(b.name||''));
-  $('#ngrid').innerHTML=l.length?`<div class="cards">${l.map((n,i)=>`<div class="card npc-card" style="--i:${i}" data-id="${n.id}">
-   <div class="row" style="justify-content:space-between;flex-wrap:nowrap;align-items:flex-start">${safeImg(n.img)?`<img class="npc-th" src="${esc(safeImg(n.img))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<div class="h3" style="min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${n.fav?'<span style="color:var(--acc)">★</span> ':''}${esc(n.name)}</div><span class="att ${n.att||'neutral'}">${esc(n.att||'neutral')}</span></div>
-   <div class="muted" style="font-size:.86rem">${esc([n.species,n.role].filter(Boolean).join(' · '))}</div>
-   ${n.location||n.faction?`<div style="font-size:.82rem;margin-top:6px">${n.location?`${I.pin.replace('<svg','<svg width="13" height="13" style="vertical-align:-2px"')} ${esc(n.location)}`:''}${n.faction?` · ${esc(n.faction)}`:''}</div>`:''}
-   ${n.quirk?`<p style="margin:8px 0 0;font-size:.88rem;font-style:italic;color:var(--ink2)">“${esc(n.quirk)}”</p>`:''}</div>`).join('')}</div>`
-   :`<div class="empty"><div class="h3">${all.length?'Ningún PNJ coincide':'Aún no hay PNJ'}</div>Crea uno desde cero o genera uno al azar con nombre, manía, motivación y secreto.</div>`; };
+  const fld=(k,v)=>v?`<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`:'';
+  $('#ngrid').innerHTML=l.length?`<div class="recs">${l.map(n=>`<article class="rec" data-id="${n.id}" tabindex="0">
+   <header>${safeImg(n.img)?`<img class="npc-th" src="${esc(safeImg(n.img))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`:''}<h3 class="h3">${esc(n.name)}${n.fav?' <small class="fav">(fijo)</small>':''}</h3><span class="att ${n.att||'neutral'}">${esc(n.att||'neutral')}</span></header>
+   <dl>${fld('Especie',n.species)}${fld('Rol',n.role)}${fld('Lugar',n.location)}${fld('Facción',n.faction)}${fld('Manía',n.quirk)}</dl></article>`).join('')}</div>`
+   :`<div class="empty"><div class="h3">${all.length?'Ningún PNJ coincide.':'Sin PNJ.'}</div>${all.length?'':'Creá uno o tirá uno al azar.'}</div>`; };
  $('#nq').oninput=e=>{NS.q=e.target.value;draw()};
  $$('[data-att]',v).forEach(c=>c.onclick=()=>{NS.att=c.dataset.att;$$('[data-att]',v).forEach(x=>x.classList.toggle('on',x===c));draw()});
  $('#nloc')?.addEventListener('change',e=>{NS.loc=e.target.value;draw()});
- $('#ngrid').onclick=e=>{ const c=e.target.closest('[data-id]'); if(c) editNPC(Store.get('npcs',c.dataset.id)); };
+ $('#ngrid').onclick=e=>{ const c=e.target.closest('[data-id]'); if(c) editNPC(Store.get('npcs',c.dataset.id)); }; $('#ngrid').onkeydown=e=>{ if(e.key==='Enter'&&e.target.dataset.id) e.target.click(); };
  $('#nnew').onclick=()=>editNPC(null); $('#nrand').onclick=()=>editNPC(randomNPC()); $('#nimp').onclick=()=>hbwImport('npc');
  draw();
 }

@@ -136,7 +136,7 @@ function vClassic(v,ch,R,ed){
   <div class="tp-grid">
    <section class="tp-gray tp-c1">
     <div class="tp-pill"><span class="tp-pv">+${R.pb}</span><label>Bonificador por competencia</label></div>
-    <button class="tp-pill tp-insp ${ch.insp?'on':''}" id="shInsp" ${ed?'':'disabled'} aria-pressed="${!!ch.insp}"><span class="tp-pv">${ch.insp?'★':''}</span><label>Inspiración</label></button>
+    <button class="tp-pill tp-insp ${ch.insp?'on':''}" id="shInsp" ${ed?'':'disabled'} aria-pressed="${!!ch.insp}"><span class="tp-pv">${ch.insp?'●':''}</span><label>Inspiración</label></button>
     <div class="tp-abs">${abRows}</div>
     <div class="tp-pill"><span class="tp-pv">${R.pp}</span><label>Sabiduría pasiva (Percepción)</label></div>
    </section>

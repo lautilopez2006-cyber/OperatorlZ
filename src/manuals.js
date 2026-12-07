@@ -185,18 +185,18 @@ function vBiblioteca(v){
  viewDeps=['manuals'];
  const m=LB.open&&Store.get('manuals',LB.open); if(m) return vReader(v,m);
  const l=Store.list('manuals').sort((a,b)=>b.added-a.added);
- v.innerHTML=`<div class="wrap"><div style="--i:0"><span class="eyebrow">Wiki</span><h2 class="h1">Manuales</h2><p class="muted" style="margin:6px 0 0;max-width:70ch">Sube tus PDF y se ven tal cual son, con sus ilustraciones. Además se indexa el texto para buscar, los escaneados se reconocen con OCR automático y los que están en inglés se pueden leer traducidos.</p></div>
+ v.innerHTML=`<div class="wrap"><div style="--i:0"><h2 class="h1">Manuales</h2><p class="muted" style="margin:4px 0 0;max-width:70ch">PDF con texto buscable. Los escaneados pasan por OCR.</p></div>
  <div class="cols2 lib2" style="--i:1">
-  <div class="drop" id="drop" tabindex="0" role="button" aria-label="Subir manuales">${I.upload}<div class="h3">Subir manuales</div><div class="muted" style="font-size:.9rem">Arrastra PDF, TXT, MD o HTML, o haz clic para elegirlos. Mejor de a 5 o 10 por vez.</div><input type="file" id="fin" accept=".pdf,.txt,.md,.markdown,.html,.htm" multiple hidden><div id="pg" hidden><div class="prog"><i id="pgb"></i></div><small class="muted" id="pgt"></small></div></div>
+  <div class="drop" id="drop" tabindex="0" role="button" aria-label="Subir manuales">${I.upload}<div class="h3">Subir manuales</div><div class="muted" style="font-size:.9rem">PDF, TXT, MD o HTML. Arrastrá o tocá.</div><input type="file" id="fin" accept=".pdf,.txt,.md,.markdown,.html,.htm" multiple hidden><div id="pg" hidden><div class="prog"><i id="pgb"></i></div><small class="muted" id="pgt"></small></div></div>
   <div class="panel"><h3 class="h3" style="margin-bottom:8px">Buscar en todos los manuales</h3><div class="search" style="max-width:none">${I.search}<input class="inp" id="lq" placeholder="Ej.: agarre, bola de fuego, cobertura…" value="${esc(LB.q)}" aria-label="Buscar en manuales"></div><div id="lres" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:420px;overflow:auto"></div></div>
  </div>
  ${l.length?`<div class="row" style="--i:2;justify-content:space-between"><span class="muted">${l.length} manual${l.length===1?'':'es'}</span><button class="btn danger sm" id="delAll">${I.trash} Eliminar todos</button></div>`:''}
- ${l.length?`<div class="books" style="--i:2">${l.map((b,i)=>`<div class="bookc" data-b="${b.id}" style="animation:rise .5s ${Math.min(i,20)*40}ms var(--ease) both">
-   <div class="cover">${b.cover?`<img src="${b.cover}" alt="" loading="lazy">`:`<div class="spine" style="background:linear-gradient(135deg,${b.color},${b.color}aa)">${esc(b.title[0]||'?')}</div>`}<span class="lang">${b.lang==='en'?'EN':b.lang==='es'?'ES':''}</span></div>
+ ${l.length?`<div class="books" style="--i:2">${l.map((b,i)=>`<div class="bookc" data-b="${b.id}">
+   <div class="cover">${b.cover?`<img src="${b.cover}" alt="" loading="lazy">`:`<div class="spine">${esc(b.title[0]||'?')}</div>`}<span class="lang">${b.lang==='en'?'EN':b.lang==='es'?'ES':''}</span></div>
    <div class="bt">${esc(b.title)}</div><div class="muted mono" style="font-size:.74rem">${b.pages} pág.${b.size?` · ${(b.size/1048576).toFixed(0)} MB`:''}</div>
    <div class="row" style="gap:4px;margin-top:4px" data-ocr="${b.id}">${ocrLabel(b)}</div>
    <div class="bacts"><button class="btn sm icon" data-ren="${b.id}" title="Renombrar" aria-label="Renombrar">${I.edit}</button><button class="btn sm icon danger" data-del="${b.id}" title="Quitar" aria-label="Quitar">${I.trash}</button></div></div>`).join('')}</div>`
- :`<div class="empty" style="--i:2"><div class="h3">La biblioteca está vacía</div>Sube el Manual del Jugador, la Guía del DM o tus suplementos.</div>`}</div>`;
+ :`<div class="empty" style="--i:2"><div class="h3">Sin manuales.</div></div>`}</div>`;
  $('#delAll')?.addEventListener('click',()=>confirmBox(`¿Eliminar los ${l.length} manuales? Se borran los PDF, el texto y las traducciones guardadas. No se puede deshacer.`,()=>{ for(const mm of Store.list('manuals')){ IDB.del(mm.id); IDB.del(mm.id,'pdfs'); IDB.delPrefix(mm.id+':','trans'); manualCache.delete(mm.id); pdfDocs.delete(mm.id); if(mm.assetId&&Store.assets) Store.assets.delete(mm.assetId).catch(()=>{}); Store.del('manuals',mm.id); } toast('Se eliminaron todos los manuales.'); render(true); },'Eliminar todos'));
  const drop=$('#drop'), fin=$('#fin');
  const ui=(p,t)=>{ const g=$('#pg'); if(!g) return; if(p==null){ g.hidden=true; render(true); return; } g.hidden=false; $('#pgb').style.width=(p*100)+'%'; $('#pgt').textContent=t||''; };
@@ -233,7 +233,7 @@ async function vReader(v,m){
   <div id="trstat" class="muted" style="font-size:.85rem;margin-bottom:8px"></div>
   <div class="reader"><nav class="toc" aria-label="Índice" id="rtoc"></nav><div id="rpages"></div></div>`;
  $('#rback').onclick=()=>{ LB.open=null; render(); };
- if(!content){ $('#rpages').innerHTML=`<div class="empty"><div class="h3">El contenido no está en este dispositivo</div>Vuelve a subir el archivo aquí.</div>`; return; }
+ if(!content){ $('#rpages').innerHTML=`<div class="empty"><div class="h3">No está en este dispositivo.</div>Subí el archivo de nuevo.</div>`; return; }
  const toc=[]; content.pages.forEach((p,i)=>p.forEach(b=>{ if(b[0]==='h'&&toc.length<500) toc.push([i,b[1]]); }));
  $('#rtoc').innerHTML=toc.length?toc.map(t=>`<a href="#" data-p="${t[0]}">${esc(t[1].slice(0,70))}<span class="muted mono" style="font-size:.72rem"> ${t[0]+1}</span></a>`).join(''):'<span class="muted" style="font-size:.85rem">Sin índice detectado. Usa el número de página.</span>';
  $$('[data-mode]',v).forEach(b=>b.onclick=()=>{ LB.mode=b.dataset.mode; render(true); });

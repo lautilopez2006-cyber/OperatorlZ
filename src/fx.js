@@ -136,7 +136,7 @@ function drawIco(ctx,S,ax,ay,az,rgb,numA,label){
   const col=rgb.map(c=>Math.round(255*Math.min(1,c*(.16+s*.92)+sp)));
   ctx.beginPath(); const A=pr(f.a),B=pr(f.b),C=pr(f.c); ctx.moveTo(A[0],A[1]); ctx.lineTo(B[0],B[1]); ctx.lineTo(C[0],C[1]); ctx.closePath();
   ctx.fillStyle=`rgb(${col})`; ctx.fill(); ctx.strokeStyle='rgba(255,255,255,.4)'; ctx.stroke(); }
- if(numA>0){ ctx.globalAlpha=numA; ctx.fillStyle='rgba(18,12,4,.92)'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.font=`700 ${S*(String(label).length>2?.3:.4)}px 'IBM Plex Mono',monospace`; ctx.fillText(label,cx,cy+S*.03); ctx.globalAlpha=1; }
+ if(numA>0){ ctx.globalAlpha=numA; ctx.fillStyle='rgba(18,12,4,.92)'; ctx.textAlign='center'; ctx.textBaseline='middle'; ctx.font=`700 ${S*(String(label).length>2?.3:.4)}px 'Alegreya Sans',Georgia,sans-serif`; ctx.fillText(label,cx,cy+S*.03); ctx.globalAlpha=1; }
 }
 diceFX=function(d20,total){
  if(FX.low) return; $$('.d3,.critring').forEach(x=>x.remove());

@@ -1,20 +1,20 @@
 /* ===== Navegación ===== */
 const ROUTES={
- mesa:{t:'Inicio',s:'Tu mesa de DM',i:'mesa',sec:'Partida'},
+ mesa:{t:'Sesión',s:'Grupo, bitácora y combate',i:'mesa',sec:'Partida'},
  combate:{t:'Combate',s:'Iniciativa, PG y estados',i:'swords',sec:'Partida'},
- campana:{t:'Campañas',s:'Invitá a tus jugadores',i:'flag',sec:'Campaña'},
- personajes:{t:'Personajes',s:'El grupo de jugadores',i:'users',sec:'Campaña'},
+ campana:{t:'Campañas',s:'Jugadores, grupos y material',i:'flag',sec:'Campaña'},
+ personajes:{t:'Personajes',s:'Fichas del grupo',i:'users',sec:'Campaña'},
  pnj:{t:'PNJ',s:'Personajes no jugadores',i:'mask',sec:'Campaña'},
  mapas:{t:'Mapas',s:'Global, nacional y mínimo',i:'map',sec:'Campaña'},
- jugador:{t:'Mis personajes',s:'Tus fichas y campañas',i:'user',sec:'Jugador'},
+ jugador:{t:'Mis personajes',s:'Fichas y campañas',i:'user',sec:'Jugador'},
  wiki:{t:'Compendio',s:'Monstruos, hechizos, clases y reglas',i:'compass',sec:'Consulta'},
  bestiario:{t:'Monstruos',s:'Oficiales, expansiones y homebrew',i:'skull',sec:'Wiki',parent:'wiki'},
- hechizos:{t:'Hechizos',s:'Del truco al nivel 9',i:'wand',sec:'Wiki',parent:'wiki'},
- especies:{t:'Especies',s:'Razas jugables',i:'leaf',sec:'Wiki',parent:'wiki'},
+ hechizos:{t:'Hechizos',s:'Trucos a nivel 9',i:'wand',sec:'Wiki',parent:'wiki'},
+ especies:{t:'Especies',s:'Especies jugables',i:'leaf',sec:'Wiki',parent:'wiki'},
  clases:{t:'Clases',s:'Rasgos por nivel y subclases',i:'shield',sec:'Wiki',parent:'wiki'},
  dotes:{t:'Dotes',s:'De origen, generales y épicas',i:'star',sec:'Wiki',parent:'wiki'},
  reglas:{t:'Reglas',s:'Condiciones y consulta rápida',i:'scale',sec:'Wiki',parent:'wiki'},
- biblioteca:{t:'Manuales',s:'Tus PDF, legibles y buscables',i:'book',sec:'Consulta'},
+ biblioteca:{t:'Manuales',s:'Tus PDF',i:'book',sec:'Consulta'},
  ficha:{t:'Ficha',s:'Hoja de personaje',i:'user',sec:'Jugador',hide:true},
  unirse:{t:'Unirse',s:'Invitación a una campaña',i:'flag',sec:'Jugador',hide:true}
 };
@@ -272,7 +272,7 @@ function wikiList(v,cfg){
   let h='', last=null;
   for(const x of l){ const g=cfg.group(x); if(g!==last){ h+=`<div class="gh">${esc(g)}</div>`; last=g; } const r=cfg.row(x);
    h+=`<div class="wr ${x.full===false?'ix':''}" data-entry="${cfg.kind}:${esc(x.id)}"><span class="bd">${r.bd}</span><div style="min-width:0"><div class="nm">${esc(x.name)}</div><div class="ds">${esc(r.ds)}</div></div><div class="meta">${srcTag(x)}</div></div>`; }
-  $('#wl').innerHTML=h||'<div class="empty"><div class="h3">Nada coincide</div>Prueba con otro nombre o limpia los filtros.</div>'; };
+  $('#wl').innerHTML=h||'<div class="empty"><div class="h3">Nada coincide.</div>Probá otro nombre o limpiá los filtros.</div>'; };
  $('#wq').oninput=e=>{ st.q=e.target.value; draw(); };
  $$('[data-f]',v).forEach(s=>s.onchange=()=>{ st.f[s.dataset.f]=s.value; draw(); });
  $('#wfull').onclick=e=>{ st.f.full=!st.f.full; e.target.classList.toggle('on',st.f.full); draw(); };
@@ -320,8 +320,8 @@ function vReglas(v){
 function vWiki(v){
  const tiles=[['bestiario','Monstruos','skull',allMonsterEntries().length,'Estadísticas completas del SRD, homebrew y catálogo de expansiones.'],['hechizos','Hechizos','wand',allSpells().length,'Todos los hechizos del SRD y el índice de los manuales.'],['especies','Especies','leaf',allSpecies().length,'Especies 2024 y todas las de expansiones.'],['clases','Clases','shield',CLASSES.length+EXTRA_CLASSES.length,'Rasgos nivel por nivel y todas las subclases.'],['dotes','Dotes','star',allFeats().length,'De origen, generales, estilos y dones épicos.'],['reglas','Reglas','scale',CONDITIONS.length+RULES.reduce((s,r)=>s+r[1].length,0),'Condiciones, acciones, cobertura, descansos.'],['biblioteca','Manuales','book',Store.list('manuals').length,'Tus PDF convertidos en texto buscable.']];
  const rec=lsGet('oz:recent',[]).map(r=>({r,x:findEntry(r.k,r.id)})).filter(o=>o.x);
- v.innerHTML=`<div class="wrap"><div style="--i:0"><span class="eyebrow">Compendio</span><h2 class="h1">La wiki de tu mesa</h2><p class="muted" style="margin:8px 0 0;max-width:68ch">Usa el buscador de arriba para encontrar cualquier cosa al instante. Las fichas con texto completo vienen del contenido libre (SRD); las de libros con derechos aparecen en el índice con su fuente y se abren en tu PDF cuando lo subes a Manuales.</p></div>
-  <div class="tiles" style="--i:1">${tiles.map((t,i)=>`<div class="card tile" data-go="${t[0]}" style="animation:rise .6s ${i*60}ms var(--ease) both"><span class="ico">${I[t[2]]}</span><div class="h3">${t[1]}</div><div class="muted" style="font-size:.88rem">${t[4]}</div><b class="n">${t[3]}</b></div>`).join('')}</div>
+ v.innerHTML=`<div class="wrap"><div style="--i:0"><h2 class="h1">Índice</h2><p class="muted" style="margin:4px 0 0;max-width:70ch">Texto completo del SRD. Lo demás figura con su fuente y se abre en tu PDF.</p></div>
+  <div class="tiles" style="--i:1">${tiles.map((t,i)=>`<div class="card tile" data-go="${t[0]}"><span class="ico">${I[t[2]]}</span><div class="h3">${t[1]}</div><div class="muted" style="font-size:.88rem">${t[4]}</div><b class="n">${t[3]}</b></div>`).join('')}</div>
   ${rec.length?`<div class="panel" style="--i:2"><h3 class="h3" style="margin-bottom:10px">Consultado hace poco</h3><div class="pins">${rec.map(o=>`<span class="pin" data-entry="${o.r.k}:${esc(o.r.id)}">${esc(o.x.name)} <small class="muted">${KINDS[o.r.k]}</small></span>`).join('')}</div></div>`:''}
   <div class="panel" style="--i:3"><h3 class="h3" style="margin-bottom:10px">Fuentes</h3><div class="grid2" style="font-size:.88rem">${Object.entries(BOOKS).map(([k,n])=>`<div><span class="tag ${k.startsWith('SRD')||k==='Reglas 2024'?'':'ix'}">${esc(k)}</span> ${esc(n)}</div>`).join('')}</div></div></div>`;
 }
@@ -330,42 +330,35 @@ function vWiki(v){
 const MESA={sess:null};
 function vMesa(v){
  viewDeps=['characters','sessions','settings'];
- const pl=planeById(curPlane), pcs=Store.list('characters').sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+ const pcs=Store.list('characters').sort((a,b)=>(a.name||'').localeCompare(b.name||''));
  const sess=Store.list('sessions').filter(s=>!s.camp||!Auth.on||s.camp===Camp.active).sort((a,b)=>(b.n||0)-(a.n||0)||(b.date||'').localeCompare(a.date||'')); const cur=sess.find(s=>s.id===MESA.sess)||sess[0];
  const pins=((Store.docs.settings||{}).pins||[]).map(p=>({p,x:findEntry(p.k,p.id)})).filter(o=>o.x);
  const c=Store.docs.combat; const inCombat=c&&c.list&&c.list.length;
- v.innerHTML=`<div class="wrap">
- <div class="hero" style="--i:0">
-  <div class="panel glow plane-banner"><span class="sigil" aria-hidden="true">${SIGIL}</span><span class="eyebrow">Tu mesa</span><h2 class="h1">${esc((Auth.on&&Camp.active&&campName(Camp.active))||'OperatorlZ')}</h2><p class="muted" style="margin:0 0 12px;max-width:52ch">${cur?`Sesión ${cur.n||sess.length}${cur.title?' · '+esc(cur.title):''}.`:'Todo lo de tu partida en un solo lugar.'} ${pcs.length?`${pcs.length} aventurero${pcs.length===1?'':'s'} en el grupo.`:''}</p>
-   <div class="row"><button class="btn" data-go="personajes">${I.users} Personajes</button>${inCombat?`<button class="btn pri" data-go="combate">${I.swords} Volver al combate · ronda ${c.round}</button>`:''}</div></div>
-  <div class="panel"><span class="eyebrow">Acceso rápido</span><div class="quick" style="margin-top:12px">
-   <button class="qa" data-go="combate">${I.swords}<span><b>Combate</b><small>Iniciativa y PG</small></span></button>
-   <button class="qa" id="qa20">${I.d20}<span><b>Tirar d20</b><small>O usa la tecla D</small></span></button>
-   <button class="qa" id="qaNpc">${I.mask}<span><b>PNJ al azar</b><small>Nombre, manía y secreto</small></span></button>
-   <button class="qa" id="qaFind">${I.search}<span><b>Buscar regla</b><small>Monstruos, hechizos…</small></span></button>
-   <button class="qa" data-go="mapas">${I.map}<span><b>Mapas</b><small>Estudio y editor</small></span></button>
-   <button class="qa" data-go="biblioteca">${I.book}<span><b>Manuales</b><small>Busca en tus PDF</small></span></button></div></div>
+ const camp=Auth.on&&Camp.active?Auth.camp(Camp.active):null, cl=inCombat?c.list:[], curC=inCombat&&c.active?c.list[c.turn]:null;
+ const hpTxt=x=>`<span class="${x.hp<=0?'neg':''}">${x.hp??'—'}</span>/${x.max||'—'}`;
+ v.innerHTML=`<div class="wrap ses">
+ <header class="ses-head"><div><span class="eyebrow">${camp?esc(camp.name)+(Camp.group?' · '+esc(Camp.groupName(camp.id,Camp.group)):''):'Sesión'}</span><h2 class="h1">${cur?`Sesión ${cur.n||sess.length}${cur.title?' · '+esc(cur.title):''}`:'Sin sesión abierta'}</h2></div>
+  <nav class="ses-tools" aria-label="Acciones rápidas"><button class="btn ${inCombat?'pri':''}" data-go="combate">${inCombat?`Combate · ronda ${c.round}`:'Combate'}</button><button class="btn" id="qa20">Tirar d20</button><button class="btn" id="qaNpc">PNJ al azar</button><button class="btn" id="qaFind">Buscar regla</button></nav></header>
+ <div class="ses-cols"><div class="ses-main">
+  ${inCombat?`<section class="sec"><div class="sec-h"><h3 class="h2">Combate en curso</h3><span class="muted">Ronda ${c.round}${curC?' · turno de '+esc(curC.name):''}</span><button class="btn sm" data-go="combate">Abrir</button></div>
+   <table class="tbl"><thead><tr><th class="n">Ini</th><th>Nombre</th><th class="n">CA</th><th class="n">PG</th></tr></thead><tbody>${cl.map(x=>`<tr class="${x===curC?'cur':''} ${x.hp<=0?'down':''}"><td class="n">${x.init??'—'}</td><td>${esc(x.name)}</td><td class="n">${x.ac??'—'}</td><td class="n">${hpTxt(x)}</td></tr>`).join('')}</tbody></table></section>`:''}
+  <section class="sec"><div class="sec-h"><h3 class="h2">Grupo</h3><span class="muted">${pcs.length} personaje${pcs.length===1?'':'s'}</span><button class="btn sm" id="toCombat">Al combate</button><button class="btn sm" data-go="personajes">Personajes</button></div>
+   ${pcs.length?`<table class="tbl click"><thead><tr><th>Nombre</th><th>Clase</th><th class="n">Nv</th><th class="n">CA</th><th class="n">PG</th><th class="n">PP</th></tr></thead><tbody>${pcs.map(p=>`<tr data-pc="${p.id}" tabindex="0"><td><b>${esc(p.name||'Sin nombre')}</b></td><td>${esc(p.cls||'—')}</td><td class="n">${p.level||1}</td><td class="n">${p.ac||'—'}</td><td class="n">${hpTxt({hp:p.hp??p.max,max:p.max})}</td><td class="n">${p.pp||10+mod(p.wis)}</td></tr>`).join('')}</tbody></table>`
+   :`<p class="muted">Todavía no hay personajes. <a href="#personajes">Agregar personaje</a></p>`}</section>
+  <section class="sec"><div class="sec-h"><h3 class="h2">Bitácora</h3>${cur?`<span class="muted">${cur===sess[0]?'Última sesión':'Sesión anterior'} · se guarda sola</span>`:''}${cur?`<button class="btn sm ghost danger" id="delSess" aria-label="Borrar esta sesión" title="Borrar esta sesión">${I.trash}</button>`:''}<button class="btn sm" id="newSess">Nueva sesión</button></div>
+   ${cur?`<div class="ses-meta"><label><span>N.º</span><input class="inp" id="s-n" type="number" value="${cur.n||1}"></label><label class="grow"><span>Título</span><input class="inp" id="s-t" value="${esc(cur.title||'')}"></label><label><span>Fecha</span><input class="inp" id="s-d" type="date" value="${esc(cur.date||'')}"></label></div>
+   <textarea class="inp ses-notes" id="s-x" rows="12" placeholder="Qué pasó, ganchos, botín, PX">${esc(cur.notes||'')}</textarea>
+   ${sess.length>1?`<div class="ses-list"><span class="lbl">Sesiones</span>${sess.map(s=>`<button class="${s===cur?'on':''}" data-sess="${s.id}" aria-pressed="${s===cur}">${s.n||'?'}${s.title?' · '+esc(s.title.slice(0,24)):''}</button>`).join('')}</div>`:''}`
+   :`<p class="muted">Todavía no hay sesiones. <button class="btn sm pri" id="newSess2">Empezar la primera</button></p>`}</section>
  </div>
- <div class="panel" style="--i:1"><div class="phead"><h3 class="h2">El grupo</h3><div class="row"><button class="btn sm" id="toCombat">${I.swords} Al combate</button><button class="btn sm" data-go="personajes">${I.users} Gestionar</button></div></div>
-  ${pcs.length?`<div class="party">${pcs.map(p=>{ const pct=p.max?clamp((p.hp??p.max)/p.max*100,0,100):100; return `<div class="pc" data-pc="${p.id}"><div class="av" style="background:${esc(p.color||'#d6a44c')}">${avIn(p)}</div><div style="flex:1;min-width:0"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(p.name)}</div><div class="muted mono" style="font-size:.76rem">${esc(p.cls||'')} ${p.level||''} · CA ${p.ac||'—'} · PP ${p.pp||10+mod(p.wis)}</div><div class="hpbar"><i style="width:${pct}%;background:${pct<30?'var(--bad)':pct<60?'var(--warn)':'var(--ok)'}"></i></div></div></div>`; }).join('')}</div>`
-  :`<div class="empty"><div class="h3">Todavía no hay personajes</div>Agrégalos para ver sus PG, CA y Percepción pasiva de un vistazo.<div style="margin-top:12px"><button class="btn pri" data-go="personajes">${I.plus} Agregar personaje</button></div></div>`}
- </div>
- <div class="cols2" style="--i:2">
-  <div class="panel"><div class="phead"><div><h3 class="h2">Bitácora</h3>${cur?`<div class="muted" style="font-size:.84rem">${cur===sess[0]?'Última sesión':'Editando una sesión anterior'} · se guarda sola</div>`:''}</div><div class="row">${cur?`<button class="btn sm ghost danger" id="delSess" aria-label="Borrar esta sesión" title="Borrar esta sesión">${I.trash}</button>`:''}<button class="btn sm" id="newSess">${I.plus} Nueva sesión</button></div></div>
-   ${cur?`<div class="row" style="flex-wrap:nowrap;margin-bottom:8px"><input class="inp mono" id="s-n" type="number" style="width:76px" value="${cur.n||1}" aria-label="Número de sesión"><input class="inp" id="s-t" value="${esc(cur.title||'')}" placeholder="Título de la sesión" aria-label="Título"><input class="inp" id="s-d" type="date" style="width:160px" value="${esc(cur.date||'')}" aria-label="Fecha"></div>
-   <textarea class="inp" id="s-x" rows="10" placeholder="Qué pasó, ganchos pendientes, botín, PX…">${esc(cur.notes||'')}</textarea>
-   ${sess.length>1?`<div class="eyebrow" style="margin:12px 0 6px">Todas las sesiones · tocá una para editarla</div><div class="sess-list">${sess.map(s=>`<button class="chip ${s===cur?'on':''}" data-sess="${s.id}" aria-pressed="${s===cur}">#${s.n||'?'} ${esc((s.title||'').slice(0,26))}${s.date?` <small class="muted">${esc(s.date.split('-').reverse().slice(0,2).join('/'))}</small>`:''}</button>`).join('')}</div>`:''}`
-   :`<div class="empty">Lleva un registro de cada sesión: lo que pasó, ganchos y botín.<div style="margin-top:10px"><button class="btn pri" id="newSess2">${I.plus} Empezar la primera</button></div></div>`}</div>
-  <div style="display:flex;flex-direction:column;gap:20px">
-   <div class="panel"><div class="phead"><h3 class="h2">Fijado para esta sesión</h3></div>${pins.length?`<div class="pins">${pins.map(o=>`<span class="pin" data-entry="${o.p.k}:${esc(o.p.id)}">${esc(o.x.name)} <small class="muted">${KINDS[o.p.k]}</small><button data-unpin="${o.p.k}:${esc(o.p.id)}" aria-label="Quitar">${I.x.replace('<svg','<svg width="14" height="14"')}</button></span>`).join('')}</div>`:`<p class="muted" style="margin:0">Abre cualquier ficha de la wiki y toca el alfiler para tenerla aquí a mano: el jefe de hoy, los hechizos que más usas, una condición.</p>`}</div>
-   <div class="panel"><div class="phead"><h3 class="h2">Nombres al vuelo</h3></div><div class="row" style="flex-wrap:nowrap"><select class="sel" id="g-sp" aria-label="Especie">${Object.keys(NAMEGEN).map(s=>`<option>${s}</option>`).join('')}</select><button class="btn" id="g-name">${I.sparkle} Generar</button></div><div id="g-out" class="row" style="margin-top:10px;min-height:32px;gap:6px"></div></div>
-  </div>
- </div>
- <div class="panel" style="--i:3"><div class="phead"><h3 class="h2">Condiciones</h3><button class="btn sm" data-go="reglas">${I.scale} Todas las reglas</button></div><div class="cond-list">${CONDITIONS.map((c,i)=>`<div class="cond" data-entry="cond:${i}"><b>${c[0]}</b>${esc(c[1].length>90?c[1].slice(0,88)+'…':c[1])}</div>`).join('')}</div></div>
- </div>`;
- $$('[data-pc]',v).forEach(e=>e.onclick=()=>editPC(Store.get('characters',e.dataset.pc)));
+ <aside class="ses-side">
+  <section class="sec"><div class="sec-h"><h3 class="h3">Fijado</h3></div>${pins.length?`<ul class="plain">${pins.map(o=>`<li><a href="#" data-entry="${o.p.k}:${esc(o.p.id)}">${esc(o.x.name)}</a> <small class="muted">${KINDS[o.p.k]}</small><button class="x" data-unpin="${o.p.k}:${esc(o.p.id)}" aria-label="Quitar">${I.x}</button></li>`).join('')}</ul>`:`<p class="muted">Fijá fichas del compendio con el alfiler.</p>`}</section>
+  <section class="sec"><div class="sec-h"><h3 class="h3">Condiciones</h3><a href="#reglas" class="sm">Reglas</a></div><ul class="plain conds">${CONDITIONS.map((k,i)=>`<li><a href="#" data-entry="cond:${i}">${k[0]}</a></li>`).join('')}</ul></section>
+  <section class="sec"><div class="sec-h"><h3 class="h3">Nombres</h3></div><div class="row" style="flex-wrap:nowrap"><select class="sel" id="g-sp" aria-label="Especie">${Object.keys(NAMEGEN).map(s=>`<option>${s}</option>`).join('')}</select><button class="btn" id="g-name">Generar</button></div><div id="g-out" class="names"></div></section>
+ </aside></div></div>`;
+ $$('[data-pc]',v).forEach(e=>{ e.onclick=()=>editPC(Store.get('characters',e.dataset.pc)); e.onkeydown=k=>{ if(k.key==='Enter') e.click(); }; });
  $('#qa20').onclick=()=>rollToast('1d20','d20'); $('#qaNpc').onclick=()=>editNPC(randomNPC()); $('#qaFind').onclick=()=>$('#gq').focus();
- $('#toCombat').onclick=()=>{ const n=addPCsToCombat(); toast(n?`${n} personajes añadidos al combate.`:'El grupo ya está en el combate.'); };
+ $('#toCombat').onclick=()=>{ const n=addPCsToCombat(); toast(n?`${n} personajes al combate.`:'El grupo ya está en el combate.'); };
  const ns=()=>{ const n=Math.max(0,...sess.map(s=>Number(s.n)||0))+1, id=uid(); Store.put('sessions',{id,n,title:'',date:new Date().toISOString().slice(0,10),notes:'',camp:Auth.on?Camp.active||'':''}); MESA.sess=id; render(true); };
  $('#delSess',v)?.addEventListener('click',()=>confirmBox(`¿Borrar la sesión ${cur.n}${cur.title?` (${cur.title})`:''}? Se borran sus notas.`,()=>{ Store.del('sessions',cur.id); MESA.sess=null; toast('Sesión borrada.'); render(true); },'Borrar'));
  $('#newSess',v).onclick=ns; $('#newSess2',v)?.addEventListener('click',ns);
@@ -373,6 +366,6 @@ function vMesa(v){
   ['#s-n','#s-t','#s-d','#s-x'].forEach(s=>$(s,v).addEventListener('input',save)); }
  $$('[data-sess]',v).forEach(ch=>ch.onclick=()=>{ MESA.sess=ch.dataset.sess; render(true); $('#s-x')?.focus({preventScroll:true}); });
  $$('[data-unpin]',v).forEach(b=>b.onclick=e=>{ e.stopPropagation(); const [k,id]=b.dataset.unpin.split(':'); const s=Object.assign({},Store.docs.settings||{}); s.pins=(s.pins||[]).filter(p=>!(p.k===k&&p.id===id)); Store.setDoc('settings',s,300); render(true); });
- $('#g-name',v).onclick=()=>{ const sp=$('#g-sp').value; $('#g-out').innerHTML=Array.from({length:5},(_,i)=>`<span class="chip st" style="animation:pop .4s ${i*60}ms var(--spring) both">${esc(genName(sp))}</span>`).join(''); };
+ $('#g-name',v).onclick=()=>{ const sp=$('#g-sp').value; $('#g-out').innerHTML=Array.from({length:5},()=>`<span>${esc(genName(sp))}</span>`).join(''); };
 }
 function genName(sp){ const g=NAMEGEN[sp]||NAMEGEN.Humano; const n=pick(g.a)+pick(g.b); return n[0].toUpperCase()+n.slice(1); }

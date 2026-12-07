@@ -178,7 +178,7 @@ function compass(g){ const R0=40; g.save(); g.translate(0,-R0-6);
   poly(g,[[0,0],[Math.cos(a)*r1,Math.sin(a)*r1],[Math.cos(c)*r2,Math.sin(c)*r2]]); g.fillStyle=c2; g.fill(); ink(g,.8); } };
  star(8,R0*.62,R0*.18,Math.PI/8-Math.PI/2,'#d8c9a3','#8c7a52'); star(4,R0*.95,R0*.2,-Math.PI/2,'#f3ead6','#2e2a26');
  g.fillStyle='#b8392b'; poly(g,[[0,0],[0,-R0*.95],[R0*.2*Math.cos(-Math.PI/2+Math.PI/4),R0*.2*Math.sin(-Math.PI/2+Math.PI/4)]]); g.fill(); ink(g,.8);
- g.beginPath(); g.arc(0,0,3.2,0,7); g.fillStyle='#d6a44c'; g.fill(); ink(g,1); g.fillStyle=INK; g.font='bold 11px Cinzel, serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('N',0,-R0-7); g.restore(); }
+ g.beginPath(); g.arc(0,0,3.2,0,7); g.fillStyle='#d6a44c'; g.fill(); ink(g,1); g.fillStyle=INK; g.font='bold 11px Spectral, serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('N',0,-R0-7); g.restore(); }
 
 /* ---- Vista cenital ---- */
 function canopy(g,R,k,r,c){ const blobs=[]; const n=8+((R()*4)|0); for(let i=0;i<n;i++){ const a=i/n*Math.PI*2+jit(R,.2); blobs.push([Math.cos(a)*r*.62,Math.sin(a)*r*.62,r*(.38+R()*.12)]); } blobs.push([0,0,r*.62]);
