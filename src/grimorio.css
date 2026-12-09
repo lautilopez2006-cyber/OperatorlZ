@@ -361,3 +361,15 @@ ul.plain.conds{display:block;columns:2;column-gap:14px}
 .ci-opt b{font-family:var(--fuente-titulos)}
 .ci-opt small{color:var(--tinta-suave);font-size:.9rem}
 @media (max-width:640px){ .ci-opt{grid-template-columns:22px minmax(0,1fr)} .ci-opt small{grid-column:2} }
+
+/* Conjuros siempre preparados */
+.spr.auto{border-left:3px solid var(--rojo);padding-left:8px}
+.spr-auto{font-size:.88rem;color:var(--tinta-suave)}
+.sp-always{font-variant:small-caps;text-transform:lowercase;letter-spacing:.05em;color:var(--rojo);font-weight:700}
+.sp-uses{display:block;font-style:italic}
+.pl-sp .sp-always{display:block;font-weight:500;font-size:.82rem}
+.mi-pick{margin:8px 0}
+.mi-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+@media (max-width:640px){ .mi-row{grid-template-columns:minmax(0,1fr)} }
+.pl-sp small.sp-always{border:0;background:none;padding:0;margin:0;flex-basis:100%;order:9;text-transform:lowercase;line-height:1.3}
+.pl-sp:has(.sp-always){flex-wrap:wrap}

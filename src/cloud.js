@@ -64,15 +64,15 @@ const Sync={
   if(!Auth.on) return; if(this.pushing){ this.again=true; return; } this.pushing=true; this.again=false;
   try{
    const keys=Object.keys(this.dirty); if(!keys.length){ this.status('ok'); return; }
-   const docs=[], chars=[], sent={};
+   const docs=[], chars=[], sent={}, snap={}; /* snap: lo que de verdad se mandó de cada ficha (no lo que hay ahora) */
    for(const key of keys){ const i=key.indexOf('/'), c=key.slice(0,i), id=key.slice(i+1);
     if(c==='characters'){ const o=Store.data.characters[id];
      if(!o){ chars.push({id,del:1,updated:Date.now()}); sent[key]=-1; continue; }
      if(o._lvl==='sum'){ delete this.dirty[key]; continue; }
      const cur=this.strip(o), b=this.base[id];
      if(b&&o.owner){ const patch={}, unset=[]; for(const f in cur) if(JSON.stringify(cur[f])!==JSON.stringify(b[f])) patch[f]=cur[f]; for(const f in b) if(!(f in cur)) unset.push(f);
-      chars.push({id,camp:o.camp||null,patch,unset,updated:o.updated||Date.now()}); }
-     else chars.push({id,camp:o.camp||null,data:cur,updated:o.updated||Date.now()});
+      chars.push({id,camp:o.camp||null,patch,unset,updated:o.updated||Date.now()}); const sn=Object.assign({},b,JSON.parse(JSON.stringify(patch))); for(const f of unset) delete sn[f]; snap[id]=sn; }
+     else { chars.push({id,camp:o.camp||null,data:cur,updated:o.updated||Date.now()}); snap[id]=JSON.parse(JSON.stringify(cur)); }
      sent[key]=o.updated||0; }
     else if(c==='state'){ const v=Store.docs[id]; if(v){ docs.push({c,id,data:this.strip(v),updated:v.updated||Date.now()}); sent[key]=v.updated||0; } else delete this.dirty[key]; }
     else { const o=(Store.data[c]||{})[id]; if(o){ docs.push({c,id,data:this.strip(o),updated:o.updated||Date.now()}); sent[key]=o.updated||0; } else { docs.push({c,id,del:1,updated:Date.now()}); sent[key]=-1; } } }
@@ -80,7 +80,7 @@ const Sync={
    for(let i=0;i<docs.length;i+=200){ const r=await api('/sync',{body:{docs:docs.slice(i,i+200)}}); rej=rej.concat(r.rej||[]);
     for(const a of r.acc||[]){ const key=a.c+'/'+a.id; this.ack(key,sent[key],a,a.c); } for(const x of r.rej||[]) delete this.dirty[x.c+'/'+x.id]; }
    for(let i=0;i<chars.length;i+=100){ const r=await api('/chars',{body:{chars:chars.slice(i,i+100)}}); rej=rej.concat(r.rej||[]);
-    for(const a of r.acc||[]){ const key='characters/'+a.id; const o=Store.data.characters[a.id]; if(o&&!a.stale) this.base[a.id]=this.strip(o); this.ack(key,sent[key],a,'characters'); }
+    for(const a of r.acc||[]){ const key='characters/'+a.id; if(!a.stale&&snap[a.id]) this.base[a.id]=snap[a.id]; this.ack(key,sent[key],a,'characters'); }
     for(const x of r.rej||[]) delete this.dirty['characters/'+x.id]; }
    this.persistBase(); this.persist();
    if(rej.length){ const w=rej[0].why; toast(w==='grande'?'Un elemento es demasiado grande para la nube y quedó solo en este navegador.':w==='cuota'?'Tu cuenta llegó al límite de espacio.':w==='permiso'?'No tenés permiso para editar esa ficha.':'Algunos cambios no se pudieron subir.','bad'); }
@@ -120,8 +120,8 @@ const Sync={
    if(ch.del){ if(loc&&!this.dirty[key]){ delete Store.data.characters[ch.id]; delete this.base[ch.id]; changed.add('characters'); } continue; }
    const meta={id:ch.id,owner:ch.owner,ownerName:ch.ownerName,camp:ch.camp||null,updated:ch.updated,_lvl:ch.lvl};
    if(this.dirty[key]&&loc&&ch.lvl==='full'){ const b=this.base[ch.id]||{}, mine={}; for(const f in loc){ if(f[0]==='_'||f==='owner'||f==='ownerName') continue; if(JSON.stringify(loc[f])!==JSON.stringify(b[f])) mine[f]=loc[f]; }
-    Store.data.characters[ch.id]=Object.assign({},ch.data,mine,meta,{updated:loc.updated}); this.base[ch.id]=Object.assign({},ch.data,{camp:ch.camp||null}); changed.add('characters'); continue; }
-   Store.data.characters[ch.id]=Object.assign({},ch.data,meta); if(ch.lvl==='full') this.base[ch.id]=this.strip(Store.data.characters[ch.id]); changed.add('characters'); }
+    setChar(ch.id,Object.assign({},ch.data,mine,meta,{updated:loc.updated})); this.base[ch.id]=Object.assign({},ch.data,{camp:ch.camp||null}); changed.add('characters'); continue; }
+   setChar(ch.id,Object.assign({},ch.data,meta)); if(ch.lvl==='full') this.base[ch.id]=this.strip(Store.data.characters[ch.id]); changed.add('characters'); }
   for(const b of r.blobs||[]) this.remoteB[b.k]=b;
   if(r.citems&&(r.citems.length||full||first)&&typeof CampShare!=='undefined'&&CampShare.apply(r.citems,full||first)) changed.add('citems');
   if(r.camps){ const s=this.sig(r.camps); const was=this.campSig; Auth.camps=r.camps; Auth.save(); if(s!==was){ this.campSig=s; if(!full&&this.firstDone) this.charFull=true; Auth.emit(); } }
@@ -266,3 +266,12 @@ async function doLogout(wipe){
  Store.setMode('local'); Auth.emit(); render();
 }
 async function campOp(op,body){ const r=await api('/camp/'+op,{body}); Auth.camps=r.camps; Auth.save(); Sync.campSig=Sync.sig(r.camps); Sync.charFull=true; await Sync.pull(); Auth.emit(); return r; }
+/* Reemplaza una ficha conservando el mismo objeto: si la ficha está abierta (por ejemplo, mientras escribís en un campo),
+   la vista sigue apuntando a los datos nuevos y el próximo guardado no pisa lo que llegó con una versión vieja */
+function setChar(id,obj){ const L=Store.data.characters, l=L[id]; if(!l||l===obj){ L[id]=obj; return; } for(const k of Object.keys(l)) if(!(k in obj)) delete l[k]; Object.assign(l,obj); }
+/* La misma ficha abierta en dos pestañas: cuando la otra pestaña guarda una versión más nueva, esta la adopta
+   (así un guardado con datos viejos no pisa lo que se cambió en la otra) */
+addEventListener('storage',e=>{ if(e.key!=='oz:characters'||!e.newValue) return; let d; try{ d=JSON.parse(e.newValue); }catch(err){ return; }
+ let ch=false; const L=Store.data.characters||(Store.data.characters={});
+ for(const [id,o] of Object.entries(d||{})){ const l=L[id]; if(o&&(!l||(o.updated||0)>(l.updated||0))){ setChar(id,o); ch=true; } }
+ if(ch){ Store.emit('characters','remote'); if(typeof route!=='undefined'&&route==='ficha'&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')) render(true); } });

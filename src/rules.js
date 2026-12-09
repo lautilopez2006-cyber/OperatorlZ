@@ -108,7 +108,9 @@ const BG_INFO={
 for(const [n,[desc,equip]] of Object.entries(BG_INFO)) if(BACKGROUNDS[n]) Object.assign(BACKGROUNDS[n],{desc,equip});
 BACKGROUNDS['Marinero'].feat='Pendenciero de taberna';
 const ORIGIN_FEATS=['Alerta','Artesano','Curandero','Afortunado','Iniciado en la magia (Clérigo)','Iniciado en la magia (Druida)','Iniciado en la magia (Mago)','Músico','Atacante salvaje','Habilidoso','Pendenciero de taberna','Duro'];
-const featDesc=n=>{ const base=String(n||'').replace(/\s*\(.*\)$/,''); const f=FEATS.find(x=>(x.name||x[0])===base)||FEATS.find(x=>norm(x.name||x[0]||'')===norm(base)); return f?(f.desc||f[4]||''):''; };
+const featDesc=n=>{ const base=String(n||'').replace(/\s*\(.*\)$/,''); const L=typeof allFeats==='function'?allFeats():FEATS; const f=L.find(x=>(x.name||x[0])===n)||L.find(x=>(x.name||x[0])===base)||L.find(x=>norm(x.name||x[0]||'')===norm(base)); return f?(f.desc||f[4]||''):''; };
+/* Niveles de mejora de característica (donde se puede elegir una dote general) y del don épico */
+function asiLevels(cl){ if(!cl) return []; const f=(cl.feats||[]).find(x=>/^Mejora de característica/.test(x[1])); if(!f) return []; const l=[f[0],...(String(f[2]).match(/\d+/g)||[]).map(Number)]; if((cl.feats||[]).some(x=>x[0]===19&&/^Don épico/.test(x[1]))) l.push(19); return [...new Set(l)].filter(n=>n>=1&&n<=20).sort((a,b)=>a-b); }
 
 /* ---- Estilos de combate (resumen propio) ---- */
 const FIGHT_STYLES={
@@ -314,7 +316,7 @@ function charRules(c){
  R.choice=cr.choice&&L>=cr.choice.lvl?cr.choice:null; const opt=R.choice&&!R.choice.free?c.clsOpt:null;
  R.styleOn=cr.style&&L>=cr.style; R.style=R.styleOn?c.style:'';
  /* dotes */
- R.feats=[]; if(bg&&bg.custom){ if(c.feat) R.feats.push({name:c.feat,from:'Trasfondo personalizado'}); } else if(c.feat&&(!bg||c.feat!==bg.feat)) R.feats.push({name:c.feat,from:bg?'Dote de origen elegida (en lugar de '+bg.feat+')':'Dote de origen'}); else if(bg) R.feats.push({name:bg.feat,from:'Trasfondo ('+bg.name+')'}); if(sp&&sp.feat2&&c.feat2) R.feats.push({name:c.feat2,from:'Versátil (Humano)'});
+ R.feats=[]; if(bg&&bg.custom){ if(c.feat) R.feats.push({name:c.feat,from:'Trasfondo personalizado'}); } else if(c.feat&&(!bg||c.feat!==bg.feat)) R.feats.push({name:c.feat,from:bg?'Dote de origen elegida (en lugar de '+bg.feat+')':'Dote de origen'}); else if(bg) R.feats.push({name:bg.feat,from:'Trasfondo ('+bg.name+')'}); if(sp&&sp.feat2&&c.feat2) R.feats.push({name:c.feat2,from:'Versátil (Humano)'}); for(const lv of asiLevels(cl)) if(lv<=L&&c.gfeats&&c.gfeats[lv]) R.feats.push({name:c.gfeats[lv],from:lv===19?'Don épico (nivel 19)':'Nivel '+lv});
  const hasFeat=n=>R.feats.some(f=>f.name.startsWith(n));
  /* entrenamiento */
  let wpn=cr.wpn||'simple', arm=cr.arm||''; if(opt==='Protector'){ wpn=wpn==='simple'?'simple+m':wpn; arm+='h'; } if(opt==='Guardián'){ wpn=wpn==='simple'?'simple+m':wpn; arm+='m'; }
@@ -383,8 +385,8 @@ function charRules(c){
  R.slots=[]; R.pact=null;
  if(cr.cast==='full') R.slots=byLvl(FULL_SLOTS,L); else if(cr.cast==='half') R.slots=byLvl(HALF_SLOTS,L); else if(cr.cast==='pact'){ const [n,lv]=byLvl(PACT,L); R.pact={n,lv}; }
  R.maxSpellLvl=R.pact?R.pact.lv:R.slots.length;
- R.cantripMax=(cr.cantrips?cr.cantrips(L):0)+((opt==='Mago'||opt==='Taumaturgo')?1:0)+(R.style==='Guerrero bendecido'||R.style==='Guerrero druídico'?2:0)+(hasFeat('Iniciado en la magia')?2:0);
- R.prepMax=(typeof cr.prep==='function'?cr.prep(L,R):cr.prep?byLvl(cr.prep,L):0)+(hasFeat('Iniciado en la magia')?1:0);
+ R.cantripMax=(cr.cantrips?cr.cantrips(L):0)+((opt==='Mago'||opt==='Taumaturgo')?1:0)+(R.style==='Guerrero bendecido'||R.style==='Guerrero druídico'?2:0);
+ R.prepMax=(typeof cr.prep==='function'?cr.prep(L,R):cr.prep?byLvl(cr.prep,L):0);
  R.spellList=SPELL_LETTER[c.cls]||null;
  /* ataques extra de clase */
  R.martial=cr.monk?(L>=17?'1d12':L>=11?'1d10':L>=5?'1d8':'1d6'):null;

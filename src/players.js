@@ -145,13 +145,14 @@ function sheetMenu(c,btn){
  const m=document.createElement('div'); m.className='pop-menu';
  m.innerHTML=`<div class="eyebrow" style="padding:6px 10px">Color</div><div class="row" style="padding:0 10px 8px;gap:6px">${PC_COLORS.map(col=>`<button class="colb" data-col="${col}" style="background:${col}" aria-label="Color"></button>`).join('')}</div>
   ${Auth.on&&isOwner?`<div class="eyebrow" style="padding:6px 10px">Campaña</div><button data-camp="">${!c.camp?I.check:'<i class="sp"></i>'} Sin campaña</button>${camps.map(k=>`<button data-camp="${k.id}">${c.camp===k.id?I.check:'<i class="sp"></i>'} ${esc(k.name)} <small class="muted">${k.role==='dm'?'DM':'jugador'}</small></button>`).join('')}<hr>`:''}
-  <button data-act="dup">${I.copy} Duplicar</button><button data-act="del" class="dg">${I.trash} Eliminar ficha</button>`;
+  <button data-act="dup">${I.copy} Duplicar</button>${isOwner?`<button data-act="del" class="dg">${I.trash} Eliminar ficha</button>`:Camp.dmUnlinkable(c)?`<button data-act="out" class="dg">${I.x} Sacar de la campaña</button>`:''}`;
  btn.parentNode.style.position='relative'; btn.parentNode.append(m);
  m.onclick=e=>{ const b=e.target.closest('button'); if(!b) return;
   if(b.dataset.col){ c.color=b.dataset.col; Store.put('characters',c); m.remove(); render(true); return; }
   if(b.dataset.camp!==undefined){ const nc=b.dataset.camp||null; const k=nc&&Auth.camp(nc); c.camp=nc; if(k) c.party=k.role==='dm'; else c.party=!Camp.isMine(c)&&c.party; Store.put('characters',c); m.remove(); toast(nc?`Ficha movida a ${k.name}.`:'La ficha ya no está en ninguna campaña.'); render(true); return; }
   if(b.dataset.act==='dup'){ const d=clone(c); for(const k of Object.keys(d)) if(k[0]==='_'||k==='owner'||k==='ownerName') delete d[k]; d.id=uid(); d.name=(c.name||'')+' (copia)'; Store.put('characters',d); m.remove(); go(charRoute(d.id)); return; }
-  if(b.dataset.act==='del'){ m.remove(); confirmBox(`¿Eliminar la ficha de ${c.name||'este personaje'}? No se puede deshacer.`,()=>{ Store.del('characters',c.id); go(Camp.isMine(c)?'jugador':'personajes'); }); } };
+  if(b.dataset.act==='out'){ m.remove(); dmUnlinkAsk(c,()=>go('personajes')); return; }
+  if(b.dataset.act==='del'){ m.remove(); if(!isOwner) return; confirmBox(`¿Eliminar la ficha de ${c.name||'este personaje'}? No se puede deshacer.`,()=>{ Store.del('characters',c.id); go(Camp.isMine(c)?'jugador':'personajes'); }); } };
  setTimeout(()=>document.addEventListener('click',function off(ev){ if(!m.contains(ev.target)&&ev.target!==btn){ m.remove(); document.removeEventListener('click',off); } }),0);
 }
 function quickChar(opts={}){
@@ -359,7 +360,7 @@ function charMenu(c,card,ev){
    ${camps.map(k=>`<button data-camp="${k.id}" role="menuitem">${I.plus} ${cur?'Mover a':'Agregar a'} ${esc(k.name)} <small class="muted">${k.role==='dm'?'DM':'jugador'}</small></button>`).join('')}
    ${!cur&&!camps.length?`<div class="muted cm-note">Todavía no estás en ninguna campaña. Creá una o uníte con el código de tu DM.</div>`:''}`
    :`<div class="muted cm-note">Para agregarlo a una campaña necesitás una cuenta.</div><button data-a="acc" role="menuitem">${I.user} Crear cuenta o ingresar</button>`)+'<hr>':''}
-  ${own?`<button data-a="del" class="dg" role="menuitem">${I.trash} Eliminar personaje</button>`:''}
+  ${own?`<button data-a="del" class="dg" role="menuitem">${I.trash} Eliminar personaje</button>`:Camp.dmUnlinkable(c)?`<hr><button data-a="dmout" class="dg" role="menuitem">${I.x} Sacar de la campaña</button>`:''}
   <div class="muted cm-tip">${matchMedia('(hover:hover)').matches?'Click derecho':'Mantené apretado'} sobre el personaje para abrir la ficha directo.</div>`;
  document.body.append(m);
  if(innerWidth>640){ const r=card.getBoundingClientRect(), x=ev&&ev.clientX?ev.clientX:r.left+20, y=ev&&ev.clientY?ev.clientY:r.top+20, mw=m.offsetWidth, mh=m.offsetHeight;
@@ -378,7 +379,16 @@ function charMenu(c,card,ev){
   else if(a==='acc') authModal('login');
   else if(a==='out'){ const n=cur.name; c.camp=null; c.party=!Camp.isMine(c)&&c.party; Store.put('characters',c); toast(`${c.name||'El personaje'} ya no está en ${n}.`); render(true); }
   else if(b.dataset.camp){ const k=Auth.camp(b.dataset.camp); c.camp=k.id; c.party=k.role==='dm'; Store.put('characters',c); toast(`${c.name||'El personaje'} ahora está en ${k.name}.`); render(true); }
-  else if(a==='del') confirmBox(`¿Eliminar a ${c.name||'este personaje'}? Se borra su ficha y no se puede deshacer.`,()=>{ Store.del('characters',c.id); toast('Personaje eliminado.'); render(true); }); };
+  else if(a==='dmout') dmUnlinkAsk(c,()=>render(true));
+  else if(a==='del'&&own) confirmBox(`¿Eliminar a ${c.name||'este personaje'}? Se borra su ficha y no se puede deshacer.`,()=>{ Store.del('characters',c.id); toast('Personaje eliminado.'); render(true); }); };
+}
+/* El DM saca de su campaña la ficha de un jugador (no la borra: sigue en la cuenta del jugador) */
+Camp.dmUnlinkable=c=>!!(Auth.on&&c&&c.camp&&c.owner&&c.owner!==Auth.user.id&&(Auth.camp(c.camp)||{}).role==='dm');
+function dmUnlinkAsk(c,after){
+ const k=Auth.camp(c.camp)||{name:'la campaña'};
+ confirmBox(`¿Sacar a ${c.name||'este personaje'} de ${k.name}? La ficha no se borra: sigue en la cuenta de ${c.ownerName||'su jugador'}.`,async()=>{
+  try{ await api('/chars/unlink',{body:{id:c.id}}); Sync.charFull=true; await Sync.pull(); if(Store.data.characters[c.id]){ delete Store.data.characters[c.id]; lsSet('oz:characters',Store.data.characters); Store.emit('characters','remote'); } toast(`${c.name||'El personaje'} ya no está en ${k.name}.`); after&&after(); }
+  catch(e){ toast(e.message||'No se pudo sacar la ficha.','bad'); } },'Sacar de la campaña');
 }
 /* Click derecho y "mantener apretado" sobre cualquier personaje ([data-id] en tarjetas, [data-open] en listas): abre la ficha */
 (()=>{ const target=e=>{ const el=e.target.closest('.card.pcard[data-id],[data-open]'); if(!el||el.closest('.cm-menu')) return null; const id=el.dataset.id||el.dataset.open; return Store.data.characters&&Store.data.characters[id]?id:null; };

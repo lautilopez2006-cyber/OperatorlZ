@@ -42,8 +42,9 @@ function vPlay(v,ch,R,ed){
  const atks=attackRows(ch,R);
  const slotPips=R.pact?`<div class="pl-slot"><span>Pacto nv ${R.pact.lv}</span>${Array.from({length:R.pact.n},(_,i)=>`<button class="pip ${i<(ch.pactU||0)?'used':''}" data-pact="${i}" ${ed?'':'disabled'} aria-label="Espacio de pacto"></button>`).join('')}</div>`
   :R.slots.map((n,i)=>{ const l=i+1,u=(ch.slotsU||{})[l]||0; return `<div class="pl-slot"><span>Nv ${l}</span>${Array.from({length:n},(_,j)=>`<button class="pip ${j<u?'used':''}" data-slot="${l}:${j}" ${ed?'':'disabled'} aria-label="Espacio de nivel ${l}"></button>`).join('')}</div>`; }).join('');
- const cantrips=(ch.cantrips||[]).map(n=>{ const s=spellOf(n), dice=(s.desc||'').match(/\b\d+d\d+/); return `<span class="pl-sp" ${s.id?`data-entry="spell:${esc(s.id)}"`:''}><b>${esc(n)}</b>${dice?rollB(dice[0],n,dice[0],'mini'):''}</span>`; }).join('');
- const byLv={}; for(const n of ch.spellsL||[]){ const s=spellOf(n); (byLv[s.level||1]=byLv[s.level||1]||[]).push(s); }
+ const AN=R.autoNames||new Set(), AU=R.auto||[], auTag=x=>`<small class="sp-always" title="${esc(x.from+(x.uses?' · '+x.uses:''))}">Siempre · ${esc(x.from)}${x.uses?' · '+esc(x.uses):''}</small>`;
+ const cantrips=[...AU.filter(x=>!x.level).map(x=>({n:x.name,x})),...(ch.cantrips||[]).filter(n=>!AN.has(n)).map(n=>({n}))].map(({n,x})=>{ const s=spellOf(n), dice=(s.desc||'').match(/\b\d+d\d+/); return `<span class="pl-sp" ${s.id?`data-entry="spell:${esc(s.id)}"`:''}><b>${esc(n)}</b>${dice?rollB(dice[0],n,dice[0],'mini'):''}${x?auTag(x):''}</span>`; }).join('');
+ const byLv={}; for(const x of AU.filter(x=>x.level)){ const s=Object.assign({},spellOf(x.name),{name:x.name,level:x.level,_auto:x}); (byLv[x.level]=byLv[x.level]||[]).push(s); } for(const n of ch.spellsL||[]){ if(AN.has(n)) continue; const s=spellOf(n); (byLv[s.level||1]=byLv[s.level||1]||[]).push(s); }
  const clsFeats=R.cl?R.cl.feats.filter(f=>f[0]<=R.L&&!/^Elige subclase/.test(f[2])):[];
  const subFeats=subFeatsOf(ch,R);
  const traits=[...(R.choice&&ch.clsOpt&&!R.choice.free?[[`${R.choice.name}: ${ch.clsOpt}`,R.choice.opts[ch.clsOpt],ch.cls]]:[]),...(R.style?[[`Estilo: ${R.style}`,FIGHT_STYLES[R.style],ch.cls]]:[]),
@@ -76,10 +77,10 @@ function vPlay(v,ch,R,ed){
    <section class="panel"><h3 class="h3">Habilidades</h3><div class="pl-sks">${SKILLS.map(([k,n,ab])=>{ const s=R.skills[k]; return `<div class="pl-sk ${s.prof?'p':''} ${s.exp?'e':''}" title="${esc(s.parts.join(', '))}"><span>${s.exp?'◉':s.prof?'●':'○'}</span><span class="nm">${n}</span>${rollB(d20(s.val),n,sgn(s.val),'mono')}</div>`; }).join('')}</div></section>
   </div>
   <div class="pl-col">
-   ${R.cantripMax||R.prepMax||(ch.cantrips||[]).length||(ch.spellsL||[]).length?`<section class="panel"><div class="phead"><h3 class="h3">Conjuros</h3>${R.castAb?`<span class="muted mono" style="font-size:.85rem">CD ${R.spDC} · ${sgn(R.spAtk)}</span>`:''}</div>
+   ${R.cantripMax||R.prepMax||(ch.cantrips||[]).length||(ch.spellsL||[]).length||(R.auto||[]).length?`<section class="panel"><div class="phead"><h3 class="h3">Conjuros</h3>${R.castAb?`<span class="muted mono" style="font-size:.85rem">CD ${R.spDC} · ${sgn(R.spAtk)}</span>`:''}</div>
     ${slotPips?`<div class="pl-slots">${slotPips}</div>`:''}
     ${cantrips?`<div class="eyebrow">Trucos</div><div class="pl-sps">${cantrips}</div>`:''}
-    ${Object.keys(byLv).sort((a,b)=>a-b).map(l=>`<div class="eyebrow">Nivel ${l}</div><div class="pl-sps">${byLv[l].map(s=>`<span class="pl-sp" ${s.id?`data-entry="spell:${esc(s.id)}"`:''}><b>${esc(s.name)}</b>${s.conc?'<small>C</small>':''}${s.ritual?'<small>R</small>':''}${ed?`<button class="btn sm ghost" data-cast="${esc(s.name)}" data-lv="${s.level||1}">Lanzar</button>`:''}</span>`).join('')}</div>`).join('')}
+    ${Object.keys(byLv).sort((a,b)=>a-b).map(l=>`<div class="eyebrow">Nivel ${l}</div><div class="pl-sps">${byLv[l].map(s=>`<span class="pl-sp" ${s.id?`data-entry="spell:${esc(s.id)}"`:''}><b>${esc(s.name)}</b>${s.conc?'<small>C</small>':''}${s.ritual?'<small>R</small>':''}${s._auto?auTag(s._auto):''}${ed?`<button class="btn sm ghost" data-cast="${esc(s.name)}" data-lv="${s.level||1}">Lanzar</button>`:''}</span>`).join('')}</div>`).join('')}
    </section>`:''}
    <section class="panel"><h3 class="h3">Rasgos</h3><div class="pl-trs">${traits.map(([n,d,src])=>`<details><summary><b>${esc(n)}</b> <small class="src">${esc(src||'')}</small></summary><div>${esc(d||'')}</div></details>`).join('')||'<p class="muted">Sin rasgos cargados.</p>'}</div></section>
    <section class="panel"><h3 class="h3">Equipo</h3><div class="pl-coins">${COINS.filter(([k])=>(ch.coins||{})[k]).map(([k,t])=>`<span><b class="mono">${ch.coins[k]}</b> ${t}</span>`).join('')||'<span class="muted">Sin monedas</span>'}</div>
@@ -111,8 +112,10 @@ function vClassic(v,ch,R,ed){
   ...(ch.lineage&&R.sp&&R.sp.lin&&R.sp.lin.opts[ch.lineage]!=null?[[ch.lineage,R.sp.lin.opts[ch.lineage]]]:[]),...speciesTraits(ch.species).filter(t=>!/^Linaje|^Legado|^Ascendencia (dracónica|gigante)/.test(t[0])),...R.feats.map(x=>[`Dote: ${x.name}`,featDesc(x.name)]),...cfeatRows(ch).map(x=>[x[0],x[1]]),...(ch.traits?[['Notas',ch.traits]]:[])];
  const other=[`<b>Armaduras:</b> ${esc(R.armText)}`,`<b>Armas:</b> ${esc(R.wpnText||'—')}`,...(R.bg?[`<b>Herramientas:</b> ${esc(R.bg.tool)}`]:[]),`<b>Idiomas:</b> ${esc(ch.langs||'Común')}`,...(R.dv?[`<b>Visión en la oscuridad:</b> ${R.dv} m`]:[]),`<b>Tipo:</b> ${esc(R.type||'—')} · <b>Tamaño:</b> ${esc(R.size||'—')}`];
  const items=[...(ch.armor?[ARMOR[ch.armor].name]:[]),...(ch.hasShield?['Escudo']:[]),...(ch.weapons||[]).map(e=>e.n||(WEAPONS[e.w]||{}).name).filter(Boolean),...(ch.items||[]).filter(i=>i.n).map(i=>(i.q&&i.q!=1?i.q+'× ':'')+i.n)];
- const isCaster=R.cantripMax||R.prepMax||(ch.cantrips||[]).length||(ch.spellsL||[]).length;
- const byLv={}; for(const n of ch.spellsL||[]){ const s=spellOf(n); (byLv[s.level||1]=byLv[s.level||1]||[]).push(s.name); }
+ const isCaster=R.cantripMax||R.prepMax||(ch.cantrips||[]).length||(ch.spellsL||[]).length||(R.auto||[]).length;
+ const AN2=R.autoNames||new Set(), auBy=new Map((R.auto||[]).map(x=>[x.name,x]));
+ const byLv={}; for(const x of (R.auto||[]).filter(x=>x.level)) (byLv[x.level]=byLv[x.level]||[]).push(x.name); for(const n of ch.spellsL||[]){ if(AN2.has(n)) continue; const s=spellOf(n); (byLv[s.level||1]=byLv[s.level||1]||[]).push(s.name); }
+ const cantL=[...(R.auto||[]).filter(x=>!x.level).map(x=>x.name),...(ch.cantrips||[]).filter(n=>!AN2.has(n))];
  const slotsFor=l=>R.pact?(l===R.pact.lv?R.pact.n:0):(R.slots[l-1]||0);
  const usedFor=l=>R.pact?(l===R.pact.lv?(ch.pactU||0):0):((ch.slotsU||{})[l]||0);
  const ab3={str:'Fuerza',dex:'Destreza',con:'Constitución',int:'Inteligencia',wis:'Sabiduría',cha:'Carisma'};
@@ -186,7 +189,7 @@ function vClassic(v,ch,R,ed){
    <div class="cs-info three">${f('Característica',R.castAb?AB_NAME[R.castAb]:'—')}${f('CD de salvación',R.spDC??'—')}${f('Bonificador de ataque',R.spAtk!=null?sgn(R.spAtk):'—')}</div>
   </header>
   <div class="cs-spg">
-   ${[0,1,2,3,4,5,6,7,8,9].map(l=>{ const list=l?(byLv[l]||[]):(ch.cantrips||[]); const tot=l?slotsFor(l):0; if(l>1&&!tot&&!list.length) return ''; return `<div class="cs-spl"><div class="cs-splh"><span class="cs-lv">${l}</span><span>${l?`Espacios ${tot}`:'Trucos'}</span>${l&&tot?`<span class="cs-pips">${Array.from({length:tot},(_,j)=>`<button class="tp-o ${j<usedFor(l)?'on':''}" ${R.pact?`data-pact="${j}"`:`data-slot="${l}:${j}"`} ${ed?'':'disabled'} aria-label="Espacio de nivel ${l} ${j<usedFor(l)?'gastado':'libre'}"></button>`).join('')}</span>`:''}</div>${list.map(n=>{ const sp=spellOf(n); return `<div class="cs-spi" ${sp.id?`data-entry="spell:${esc(sp.id)}"`:''}>${l?bub(true):''}<span>${esc(n)}</span>${sp.conc?'<small>C</small>':''}${sp.ritual?'<small>R</small>':''}</div>`; }).join('')}${Array.from({length:Math.max(0,(l?4:3)-list.length)},()=>`<div class="cs-spi blank">${l?bub(false):''}<span>&nbsp;</span></div>`).join('')}</div>`; }).join('')}
+   ${[0,1,2,3,4,5,6,7,8,9].map(l=>{ const list=l?(byLv[l]||[]):cantL; const tot=l?slotsFor(l):0; if(l>1&&!tot&&!list.length) return ''; return `<div class="cs-spl"><div class="cs-splh"><span class="cs-lv">${l}</span><span>${l?`Espacios ${tot}`:'Trucos'}</span>${l&&tot?`<span class="cs-pips">${Array.from({length:tot},(_,j)=>`<button class="tp-o ${j<usedFor(l)?'on':''}" ${R.pact?`data-pact="${j}"`:`data-slot="${l}:${j}"`} ${ed?'':'disabled'} aria-label="Espacio de nivel ${l} ${j<usedFor(l)?'gastado':'libre'}"></button>`).join('')}</span>`:''}</div>${list.map(n=>{ const sp=spellOf(n); return `<div class="cs-spi" ${sp.id?`data-entry="spell:${esc(sp.id)}"`:''}>${l?bub(true):''}<span>${esc(n)}</span>${auBy.has(n)?`<small class="sp-always" title="${esc(auBy.get(n).from+(auBy.get(n).uses?' · '+auBy.get(n).uses:''))}">siempre</small>`:''}${sp.conc?'<small>C</small>':''}${sp.ritual?'<small>R</small>':''}</div>`; }).join('')}${Array.from({length:Math.max(0,(l?4:3)-list.length)},()=>`<div class="cs-spi blank">${l?bub(false):''}<span>&nbsp;</span></div>`).join('')}</div>`; }).join('')}
   </div>
  </div>`:''}
  </div></div>`;

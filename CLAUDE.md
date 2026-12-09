@@ -29,7 +29,7 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 | `maps.js`, `mapfx.js`, `studio*.js` | Mapas y Estudio de mapas (motor, texturas, objetos, generadores, interfaz) |
 | `players.js` | Campañas, sección de jugadores, `charMenu`, subir de nivel (`levelUp`), `SKILLS`, `COINS` |
 | `campaign.js` | Material de campaña (`CampShare`): PNJ, mapas, PDF, archivos, enlaces y notas que el DM comparte y decide si los jugadores ven |
-| `rules.js`, `sheet.js`, `sheet-views.js` | Ficha de personaje: reglas (`charRules`, `applyDerived`), editor y las vistas **Editar / Jugar / Hoja** |
+| `rules.js`, `autospells.js`, `sheet.js`, `sheet-views.js` | Ficha de personaje: reglas (`charRules`, `applyDerived`), editor y las vistas **Editar / Jugar / Hoja**. `autospells.js` calcula los conjuros siempre preparados (`R.auto`) |
 | `fx.js` | Rueda de mando y daño arrastrando la barra de PG (los efectos visuales que tenía quedan apagados por `grimorio.js`) |
 | `ux.js` | Modos **DM / Jugador** (`getMode()`), menú, cuenta y ajustes |
 | `grimorio.js`, `grimorio.css` | Diseño "Grimorio de papel": apaga los efectos, pone el logo y los destacados de turno y 0 PG; estilos finales de todas las secciones |
@@ -47,6 +47,10 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 - **Diseño "Grimorio de papel":** paleta cerrada en `:root` (`--papel`, `--papel-oscuro`, `--tinta`, `--tinta-suave`, `--rojo`, `--dorado`; el dorado nunca como texto). Títulos en Spectral, texto en Alegreya Sans. Radio máximo `--radio` (3px). Prohibido: degradados, sombras, `backdrop-filter`, emojis, grillas de tarjetas iguales, animaciones decorativas. Versalitas en etiquetas y encabezados de bloque, números tabulares en tablas y combate, regla roja (`--regla-roja`) bajo los títulos. Solo se anima (≤200 ms y respetando `prefers-reduced-motion`) el cambio de turno y llegar a 0 PG. Las listas son filas densas, no tarjetas.
 - Ya no hay Tema ni planos: `applyPlane` queda fijo y la app abre en **Sesión** (`vMesa`: grupo, bitácora y combate en curso). Las fuentes decorativas (Cinzel, etc.) existen solo como opción de texto en los mapas.
 - La vista Hoja tiene **Descargar PDF** (`sheetPdf` en `sheet-views.js`): arma un A4 por página a partir del diseño de escritorio, aunque se descargue desde el celular.
+- **Borrar fichas:** solo el dueño puede borrar una ficha. El DM solo puede sacarla de la campaña (`/chars/unlink` en `worker.js`, `dmUnlinkAsk` en `players.js`); el servidor rechaza el borrado del DM.
+- **Conjuros siempre preparados** (clase, subclase, especie, linaje, Iniciado en la magia): salen de las tablas de `autospells.js`, se marcan con su origen, no cuentan para el límite de preparados y no se pueden quitar. Para sumar una subclase o especie nueva, agregala a esas tablas.
+- **Dotes generales:** en cada nivel de Mejora de característica la ficha deja elegir una dote general o un don épico (`ch.gfeats`, `asiLevels` en `rules.js`).
+- **Inventario:** el equipo inicial se agrega una sola vez (`kitDone`), cada objeto y arma tiene un id único (`fixInvIds`) y la sincronización toma como base lo que de verdad se mandó (`snap` en `Sync.push`). `tests/inventario.js` es la prueba (instrucciones adentro).
 - Sin cuenta, todo se guarda en el navegador (localStorage e IndexedDB). Con cuenta, se sincroniza.
 - No uses logos ni arte con marca registrada (por ejemplo, el logo de D&D).
 

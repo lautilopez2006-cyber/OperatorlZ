@@ -120,6 +120,7 @@ export class OzDB extends DurableObject {
       if (p === '/cblob' && m === 'GET') return this.campBlob(u, url);
       if (p === '/chars' && m === 'POST') return this.charsWrite(u, await req.json());
       if (p === '/chars/claim' && m === 'POST') return this.claim(u, await req.json());
+      if (p === '/chars/unlink' && m === 'POST') return this.unlink(u, await req.json());
       if (p.startsWith('/camp/') && m === 'POST') return this.camp(u, p.slice(6), await req.json());
       return fail('No existe', 404, 'notfound');
     } catch (e) {
@@ -529,6 +530,15 @@ export class OzDB extends DurableObject {
       }
     });
     return json({ ok: true, acc, rej, seq: this.curSeq() });
+  }
+  /* El DM saca de su campaña la ficha de un jugador: se rompe el vínculo y la ficha sigue intacta en la cuenta del jugador */
+  unlink(u, b) {
+    const ch = this.one(`SELECT * FROM chars WHERE id=?`, String(b.id || ''));
+    if (!ch || ch.del || !ch.camp) return fail('Esa ficha no está en ninguna campaña.', 404, 'notfound');
+    if (ch.owner === u.id) return fail('Es tu ficha: quitala de la campaña desde su menú.', 400, 'own');
+    if (this.roleIn(u.id, ch.camp) !== 'dm') return fail('Solo el DM de la campaña puede sacar esta ficha.', 403, 'perm');
+    this.sql.exec(`UPDATE chars SET camp=NULL, pcamp=?, seq=? WHERE id=?`, ch.camp, this.seq(), ch.id);
+    return json({ ok: true, seq: this.curSeq() });
   }
   claim(u, b) {
     const ch = this.one(`SELECT * FROM chars WHERE id=?`, String(b.id || ''));
