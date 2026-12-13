@@ -1,0 +1,133 @@
+/* ===== Pulido: guía de especies y clases, y comodidad en el celular ===== */
+/* Buscador: fondo de papel, que no parezca deshabilitado */
+.gsearch input{background:var(--papel);color:var(--tinta)}
+.gsearch input:focus{background:var(--papel)}
+
+/* ---- Guía ---- */
+.gu-live{display:flex;flex-direction:column;gap:12px;margin:4px 0 2px}
+.gu-vacio{margin:0;padding:10px 12px;border:1px dashed var(--tinta-suave);border-radius:var(--radio);color:var(--tinta-suave);font-size:.92rem}
+.guia{border-top:2px solid var(--rojo);padding:10px 0 4px}
+.gu-h{display:flex;flex-direction:column;gap:2px}
+.gu-t{margin:0;font:600 1.2rem/1.2 var(--fuente-titulos);color:var(--tinta)}
+.gu-t small{font:italic 400 .95rem var(--fuente-titulos);color:var(--tinta-suave)}
+.gu-uno{margin:6px 0 0;font:italic 400 1rem/1.4 var(--fuente-titulos);color:var(--tinta)}
+.gu-p{margin:6px 0 0;font-size:.95rem;line-height:1.45}
+.gu-k{font-variant:small-caps;text-transform:lowercase;letter-spacing:.05em;color:var(--rojo);font-weight:700;margin-right:4px}
+.gu-sec{border-top:var(--borde-suave);margin-top:8px}
+.gu-sec>summary{cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:42px;font:600 1rem var(--fuente-titulos);color:var(--tinta)}
+.gu-sec>summary::-webkit-details-marker{display:none}
+.gu-sec>summary::after{content:"+";font:400 1.3rem var(--fuente-cuerpo);color:var(--rojo);width:24px;text-align:center}
+.gu-sec[open]>summary::after{content:"−"}
+.gu-bd{padding:0 0 8px}
+.gu-dl{margin:0;display:flex;flex-direction:column;gap:8px}
+.gu-dl dt{font-weight:700;font-size:.95rem}
+.gu-dl dd{margin:2px 0 0;font-size:.93rem;line-height:1.45;color:var(--tinta)}
+.gu-ol,.gu-ul{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:.93rem;line-height:1.45}
+.gu-nota{margin:8px 0 0;font-size:.82rem;color:var(--tinta-suave)}
+.gu-btn{align-self:flex-start;margin-top:4px;padding-left:0;color:var(--rojo);text-decoration:underline;text-underline-offset:3px;min-height:34px}
+.gu-modal .bd{display:flex;flex-direction:column;gap:16px}
+.gu-app{border-top:2px solid var(--tinta)}
+
+/* Barra de secciones de la ficha: la sección en la que estás queda marcada */
+.sh-tabs a.on{background:var(--tinta);color:var(--papel)}
+
+/* Botón de dados: se esconde al bajar (solo en celular) */
+.fab{transition:transform .15s ease,opacity .15s ease}
+.fab.fab-off{transform:translateY(160%);opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){ .fab{transition:none} }
+
+@media (max-width:900px){
+ /* En modo jugador la barra de abajo ya tiene Dados: el botón flotante sobra */
+ :root[data-mode="player"] .fab{display:none}
+ /* Que lo último de cada vista no quede debajo de la barra de abajo ni del botón de dados */
+ .view{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+}
+
+@media (max-width:640px){
+ /* Barra de arriba más baja */
+ .top{padding-top:8px;padding-bottom:8px}
+ .gsearch input{padding-top:8px;padding-bottom:8px;padding-left:38px;font-size:16px}
+ .gsearch .ico{left:12px}
+
+ /* Ventanas: que el contenido aproveche el ancho */
+ .modal .bd{padding-left:14px;padding-right:14px}
+
+ /* ---- Combate: tarjetas más compactas, entran más combatientes en pantalla ---- */
+ .cmb{grid-template-columns:44px minmax(0,1fr) 50px;grid-template-areas:"i n a" "h h h" "c c c" "x x x";gap:6px 10px;padding:8px 8px 10px 12px}
+ .cmb .nm a{padding:2px 0}
+ .cmb .ini{padding:6px 0;min-height:42px}
+ .cmb .ac{padding:2px 0;line-height:1.1}
+ .cmb .hpw{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px 10px}
+ .cmb .hpw .nums{font-size:1.05rem}
+ .cmb .hpw .hpbar{height:10px}
+ .cmb .hpw>.row{grid-column:1/-1;display:grid;grid-template-columns:64px repeat(3,minmax(0,1fr));gap:6px}
+ .cmb .hpw>.row .inp{width:100%;min-height:42px}
+ .cmb .hpw>.row .btn{min-height:42px;justify-content:center;padding-left:4px;padding-right:4px}
+ .cmb>.row:last-child{display:flex;gap:6px;flex-wrap:nowrap}
+ .cmb>.row:last-child .btn{min-height:40px}
+ .cmb>.row:last-child .btn:first-child{flex:1;justify-content:center}
+ .cmb>.row:last-child .btn.icon{width:46px;flex:none}
+ .cmb .conds:not(:has(*)){display:none}
+ /* Botones de arriba del combate en menos filas */
+ .cb-head{grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+ .cb-head #cprev{grid-column:span 2}
+ .cb-head #cinit{grid-column:span 4}
+ .cb-head #cadd,.cb-head #cpcs,.cb-head #cend{grid-column:span 2;order:0}
+ .cb-head .btn{padding-left:6px;padding-right:6px}
+
+ /* ---- Ficha: encabezado y botones ---- */
+ .sh-head{gap:10px}
+ .sh-act{display:flex;flex-wrap:wrap;gap:6px}
+ .sh-act .btn{flex:1 1 auto;justify-content:center}
+
+ /* ---- Jugar: casillas de números ---- */
+ .pl-tiles{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ .pl-t{padding:8px 4px;min-height:84px;min-width:0}
+ .pl-t small{font-size:.62rem;letter-spacing:.04em;line-height:1.15;overflow-wrap:anywhere}
+ .pl-t em{font-size:.7rem}
+ .pl-hp-b{display:grid;grid-template-columns:70px repeat(3,minmax(0,1fr));gap:6px}
+ .pl-hp-b .inp{width:100%}
+ .pl-hp-b .btn{justify-content:center;min-height:44px;padding-left:4px;padding-right:4px}
+ .pl-hp-b .btn.ghost{border:var(--borde-suave)}
+ .pl-rest .btn{flex:1;justify-content:center;border:var(--borde-suave)}
+
+ /* ---- Editar: grillas a una columna y selects que no se corten ---- */
+ .sheet .grid2{grid-template-columns:minmax(0,1fr)}
+ .sel{text-overflow:ellipsis}
+ .tp-page{padding-left:4px;padding-right:4px}
+}
+
+/* ---- Machete ---- */
+.mach{display:flex;flex-direction:column;gap:18px}
+.mc-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.mc-bar #mcQ{flex:1 1 260px}
+.mc-pj{display:flex;flex-direction:column;gap:4px;flex:0 1 260px}
+.mc-pj span{font-variant:small-caps;text-transform:lowercase;letter-spacing:.05em;font-size:.85rem;color:var(--tinta-suave)}
+.mc-tip{margin:-6px 0 0;font-size:.9rem;color:var(--tinta-suave)}
+.mc-sec>.h2{border-bottom:var(--regla-roja);padding-bottom:4px;margin:0 0 10px}
+.mc-abs{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:0 28px}
+.mc-ab{border-top:2px solid var(--tinta);padding:10px 0 14px}
+.mc-abh{display:flex;align-items:baseline;gap:10px}
+.mc-abh h4{margin:0;font:600 1.25rem var(--fuente-titulos);flex:1}
+.mc-abbr{font:700 .8rem var(--fuente-cuerpo);letter-spacing:.08em;border:var(--borde);border-radius:var(--radio);padding:2px 6px;color:var(--rojo)}
+.mc-mod{font:700 1.3rem var(--fuente-cuerpo);font-variant-numeric:tabular-nums}
+.mc-mide{margin:4px 0 0;font:italic 400 .98rem var(--fuente-titulos)}
+.mc-mas{margin:4px 0 6px;font-size:.9rem;color:var(--tinta)}
+.mc-sk{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n v" "d v";gap:0 12px;align-items:center;padding:7px 0;border-top:var(--borde-suave)}
+.mc-skn{grid-area:n;display:flex;align-items:baseline;gap:8px}
+.mc-skn small{font-variant:small-caps;text-transform:lowercase;letter-spacing:.05em;color:var(--rojo);font-size:.82rem}
+.mc-skd{grid-area:d;font-size:.88rem;color:var(--tinta-suave);line-height:1.35}
+.mc-save .mc-skn b{font-style:italic}
+.mc-n{grid-area:v;font:700 1.1rem var(--fuente-cuerpo);font-variant-numeric:tabular-nums;min-width:44px;min-height:36px;display:flex;align-items:center;justify-content:center;border:var(--borde-suave);border-radius:var(--radio);cursor:pointer}
+.mc-n.prof{border-color:var(--tinta);background:var(--papel-oscuro)}
+.mc-sits{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:0 28px}
+.mc-sit{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"s v" "w v";gap:2px 12px;align-items:center;padding:8px 0;border-top:var(--borde-suave)}
+.mc-sit>span{grid-area:s;font-size:.95rem}
+.mc-sit>b{grid-area:w;font-weight:700;color:var(--rojo);font-size:.92rem}
+.mc-sit>b small{color:var(--tinta-suave);font-weight:400}
+.mc-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:18px 28px}
+.mc-cols .h2{border-bottom:var(--regla-roja);padding-bottom:4px;margin:0}
+.mc-cd>div{display:flex;justify-content:space-between;padding:6px 0;border-top:var(--borde-suave)}
+.mc-cd b{font-variant-numeric:tabular-nums}
+.mc-hide{display:none!important}
+@media (max-width:640px){ .mc-abs,.mc-sits{grid-template-columns:minmax(0,1fr)} .mc-pj{flex:1 1 100%} }

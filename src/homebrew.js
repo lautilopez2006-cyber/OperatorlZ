@@ -224,7 +224,7 @@ function hbwMonster(body){
  return m.name?m:null; }
 function hbwParse(text){ text=String(text||'').replace(/\r/g,''); return hbwBlocks(text).map(b=>{ const m=hbwMonster(b.body); return m?{m,img:hbwImg(text,b)}:null; }).filter(Boolean); }
 function hbwId(s){ const u=String(s||'').trim(); const m=u.match(/homebrewery\.naturalcrit\.com\/(?:share|print|source|download|api\/fetch)\/([A-Za-z0-9_-]{6,64})/i)||u.match(/^([A-Za-z0-9_-]{10,64})$/); return m?m[1]:''; }
-async function hbwFetch(id){ const r=await fetch('/api/hb?id='+encodeURIComponent(id)); let j=null; try{ j=await r.json(); }catch(e){} if(!r.ok||!j||typeof j.text!=='string') throw new Error((j&&j.error)||'No pude bajar ese brew.'); return j; }
+async function hbwFetch(id){ const r=await fetch(API_BASE+'/hb?id='+encodeURIComponent(id)); let j=null; try{ j=await r.json(); }catch(e){} if(!r.ok||!j||typeof j.text!=='string') throw new Error((j&&j.error)||'No pude bajar ese brew.'); return j; }
 function hbwImport(dest){ dest=dest==='npc'?'npc':'mon'; let found=[];
  const md=modal({title:'Importar desde Homebrewery',wide:true,body:`<p class="muted" style="margin:0 0 8px">Pegá el enlace para <b>compartir</b> del brew (el que tiene <span class="mono">/share/</span>) o directamente el texto. Busco los bloques de estadísticas de criaturas y PNJ.</p>
   <textarea class="inp" id="hbwIn" rows="4" placeholder="https://homebrewery.naturalcrit.com/share/…  o el texto del brew"></textarea>

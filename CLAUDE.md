@@ -10,7 +10,7 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 ## Cómo está armado
 - **No hay frameworks ni bundler.** Es JavaScript y CSS planos que `build.sh` concatena en `index.html`.
 - `src/*.js` se concatenan **en el orden de `build.sh`**, todos en el mismo ámbito global. El orden importa: muchos archivos posteriores **envuelven funciones anteriores** (por ejemplo `vFicha=function(){…}` en `sheet-views.js`, u `OCR.run` envuelto en `libid.js` y `wikiimp.js`). Antes de cambiar una función, buscá con grep si otro archivo la reemplaza o la envuelve.
-- Si agregás un archivo nuevo en `src/`, sumalo a `build.sh` en el lugar correcto. Los `.css` también se listan ahí: `style.css`, `fx.css`, `studio.css`, `ux.css` y `grimorio.css`, en ese orden.
+- Si agregás un archivo nuevo en `src/`, sumalo a `build.sh` en el lugar correcto. Los `.css` también se listan ahí: `style.css`, `fx.css`, `studio.css`, `ux.css`, `grimorio.css` y `pulido.css`, en ese orden.
 - `index.html` es **generado**: no lo edites a mano. Después de tocar `src/`, ejecutá `./build.sh` y commiteá también el `index.html` regenerado.
 - `worker.js` es el servidor de Cloudflare Workers. Sirve los archivos estáticos y responde `/api/*` con un Durable Object SQLite (`OzDB`): cuentas, sesiones, sincronización, archivos (blobs y PDF por partes), campañas y fichas compartidas. La configuración está en `wrangler.jsonc`.
 - `vendor/` tiene pdf.js, Tesseract (OCR en español e inglés) y html2canvas + jsPDF (descarga de la hoja en PDF), servidos localmente.
@@ -33,6 +33,9 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 | `fx.js` | Rueda de mando y daño arrastrando la barra de PG (los efectos visuales que tenía quedan apagados por `grimorio.js`) |
 | `ux.js` | Modos **DM / Jugador** (`getMode()`), menú, cuenta y ajustes |
 | `grimorio.js`, `grimorio.css` | Diseño "Grimorio de papel": apaga los efectos, pone el logo y los destacados de turno y 0 PG; estilos finales de todas las secciones |
+| `guia.js` | Guía de especies y clases (`GUIA`): al crear el personaje, botón «Guía de…» en Editar y «Cómo se juega» en Jugar/Hoja. Detalladas para las del grupo; el resto se arma con los datos de la app. También pone el nombre en inglés en los selectores |
+| `pulido.js`, `pulido.css` | «Al combate» lleva a la pestaña Combate (solo en modo DM), botón de dados que se esconde al bajar en celular, y ajustes de celular (combate compacto, casillas de Jugar, buscador) |
+| `machete.js` | Sección **Machete** (`#machete`, en el Compendio): cada característica con su salvación y sus habilidades como en la hoja, «¿Qué tiro?» por situación, CD y conceptos básicos. Con un personaje elegido muestra sus números y se tiran tocándolos |
 | `init.js` | Arranque |
 
 ## Decisiones ya tomadas
@@ -52,6 +55,9 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 - **Dotes generales:** en cada nivel de Mejora de característica la ficha deja elegir una dote general o un don épico (`ch.gfeats`, `asiLevels` en `rules.js`).
 - **Inventario:** el equipo inicial se agrega una sola vez (`kitDone`), cada objeto y arma tiene un id único (`fixInvIds`) y la sincronización toma como base lo que de verdad se mandó (`snap` en `Sync.push`). `tests/inventario.js` es la prueba (instrucciones adentro).
 - Sin cuenta, todo se guarda en el navegador (localStorage e IndexedDB). Con cuenta, se sincroniza.
+- **Al combate:** cualquier botón «Al combate» o «Llevar al combate» suma y después cierra la ventana y va a Combate (`pulido.js`). En modo jugador no navega.
+- **Forjado:** el +1 a la CA de Protección integrada se suma solo en `charRules`.
+- **Conexión:** si la página se abre como archivo (`file://`), `API_BASE` en `cloud.js` apunta al servidor publicado.
 - No uses logos ni arte con marca registrada (por ejemplo, el logo de D&D).
 
 ## Probar

@@ -11,10 +11,11 @@ const Auth={
  save(){ lsSet('oz:tok',this.token); lsSet('oz:user',this.user); lsSet('oz:camps',this.camps); },
  subs:new Set(), on_(f){ this.subs.add(f); }, emit(){ for(const f of this.subs) try{f()}catch(e){console.error(e)} }
 };
+const API_BASE=(location.protocol==='http:'||location.protocol==='https:')?'/api':'https://operatorlz.lautilopez2006.workers.dev/api';
 async function api(path,o={}){
  const h=Object.assign({},o.headers||{}); if(Auth.token) h.Authorization='Bearer '+Auth.token;
  let body=o.body; if(body!==undefined&&!o.raw){ h['Content-Type']='application/json'; body=JSON.stringify(body); }
- let r; try{ r=await fetch('/api'+path,{method:o.method||(body!==undefined?'POST':'GET'),headers:h,body}); }
+ let r; try{ r=await fetch(API_BASE+path,{method:o.method||(body!==undefined?'POST':'GET'),headers:h,body}); }
  catch(e){ const er=new Error('Sin conexión con el servidor.'); er.code='offline'; throw er; }
  if(!r.ok){ let e={}; try{ e=await r.json(); }catch(_){}
   const er=new Error(e.error||('Error '+r.status)); er.code=e.code||'http'; er.status=r.status;
