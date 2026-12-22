@@ -46,6 +46,7 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 | `improvisar.js` | Sección **Improvisar** (`#improvisar`, solo DM): tablas propias (`IM`, `IMPROV`) y botín (`imLoot`) |
 | `conexiones.js` | Cierre del combate (`endCombat`: PX, botín y resumen en la bitácora) y notas a partir de una sesión o un PNJ (`cxNote`) |
 | `pantalla.js` | **Pantalla para la mesa** (`SCR`, segunda ventana con iniciativa, imagen o texto) y **tiempo de campaña** en Sesión (`settings.clock`: hora, avisos y contadores) |
+| `mudanza.js` | Pantalla obligatoria en la compu para quien todavía tiene PDF en la nube: baja todo en un zip, comprueba las copias y recién ahí los saca (`pdfGate`) |
 | `init.js` | Arranque y registro de `sw.js` |
 
 ## Decisiones ya tomadas
@@ -71,6 +72,8 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 - **Aspecto de Notas:** toma la distribución de Obsidian (paneles a los costados, pestañas, encabezado fino, signos ocultos fuera de la línea que se edita), pero **tiene que sentirse parte de Operator**: mismo menú, mismo encabezado, paleta "Grimorio de papel" y sus tipografías. Se probó una versión oscura a pantalla completa y Lau la descartó: no darle tema propio ni esconder el menú de la app.
 - **Forjado:** el +1 a la CA de Protección integrada se suma solo en `charRules`.
 - **Conexión:** si la página se abre como archivo (`file://`), `API_BASE` en `cloud.js` apunta al servidor publicado.
+- **PDF de los manuales:** se guardan solo en el dispositivo (almacén `pdfs`, `Blobs.loc`); a la cuenta van el texto, la ficha y la tapa. A la nube sube únicamente el que se comparte con una campaña (`Blobs.share`) y se saca al dejar de compartirlo. Como es la única copia, `wipeLocal` no los borra al cambiar de cuenta, y `dropCloud` (`DELETE /blob?drop=1`) no deja marca de borrado para que otros dispositivos no pierdan la suya. `mudanza.js` obliga a bajar los que quedaron en la nube.
+- **Plan gratuito de Cloudflare:** toda la base entra en 1 GB. Límites en `worker.js`: 100 MB por archivo (`MAX_BLOB`), 300 MB por cuenta (`QUOTA`) y 800 MB entre todas (`TOTAL`). Borrar o mover cientos de MB de una vez hace fallar al servidor: usá `purge`, que borra de a poco.
 - **Pantalla para la mesa:** nunca muestra PG ni CA de las criaturas, y no da pistas de las escondidas (`x.hid`).
 - **Sin conexión:** `sw.js` prueba primero la red y usa la última copia guardada si no responde. No lo cambies a "primero la copia": dejaría versiones viejas. Nunca guarda `/api`. `manifest.webmanifest` permite instalar la app y `_headers` define las cabeceras de seguridad.
 - **Fichas ajenas:** todo lo que llega de otra persona pasa por `Sync.safe` (`cloud.js`) antes de guardarse, y el servidor rechaza claves con signos de HTML. No lo saltees.

@@ -153,7 +153,7 @@ guessBook=function(t){ const m=Store.list('manuals').find(x=>x.title===t); if(m&
 /* ----- Estado de sincronización de cada PDF ----- */
 function syncTag(m){ if(!Auth.on) return ''; if(!m.hasPdf) return '<span class="stag ok" title="El texto está en tu cuenta">En tu cuenta</span>';
  const s=Blobs.state('pdfs',m.id);
- return s.s==='up'?`<span class="stag up">Subiendo ${s.pct}%</span>`:s.s==='down'?`<span class="stag up">Descargando ${s.pct}%</span>`:s.s==='queued'?'<span class="stag up">En cola para subir</span>':s.s==='synced'?'<span class="stag ok">En tu cuenta</span>':s.s==='remote'?'<span class="stag cl">En tu cuenta · se descarga al abrir</span>':'<span class="stag lo">Solo en este dispositivo</span>'; }
+ return s.s==='up'?`<span class="stag up">Subiendo ${s.pct}%</span>`:s.s==='down'?`<span class="stag up">Descargando ${s.pct}%</span>`:s.s==='queued'?'<span class="stag up">En cola para subir</span>':s.s==='synced'?'<span class="stag ok">En este dispositivo y en la nube</span>':s.s==='remote'?'<span class="stag cl">En la nube · se descarga al abrir</span>':s.s==='local'?'<span class="stag ok">En este dispositivo</span>':Blobs.locOk?'<span class="stag lo">Falta el PDF acá</span>':''; }
 Blobs.subs.add(key=>{ if(!key.startsWith('pdfs:')) return; const id=key.slice(5), m=Store.get('manuals',id); if(!m) return; const el=$(`[data-sync="${id}"]`); if(el) el.innerHTML=syncTag(m);
  const dl=$('#pdfdl'); const p=Blobs.prog[key]; if(dl&&p&&p.down) dl.textContent=`Descargando el PDF desde tu cuenta… ${Math.round(p.done/p.total*100)}%`; });
 /* Antes de abrir un PDF que solo está en la nube, mostramos el progreso */
@@ -165,20 +165,22 @@ vReader=async function(v,m){
   try{ await Blobs.fetchNow('pdfs:'+m.id); }catch(e){ toast('No pude descargar el PDF: '+e.message,'bad'); }
   if(route==='biblioteca'&&LB.open===m.id) return _vReaderID(v,m); return; }
  await _vReaderID(v,m);
+ if(Auth.on&&m.hasPdf&&!Blobs.loc.has(m.id)&&Blobs.locOk&&$('.rbar',v)){ $('.rbar',v).insertAdjacentHTML('afterend',`<div class="ixnote pdf-no" style="margin-bottom:14px">El PDF de este manual está en otro dispositivo. Acá podés leer y buscar en su texto. <button class="btn sm" id="pdfHere">${I.upload} Agregar el PDF acá</button></div>`); $('#pdfHere',v).onclick=()=>pickFile('.pdf',async f=>{ const put=async()=>{ if(await IDB.set(m.id,f,'pdfs')){ LB.mode=null; toast('PDF guardado en este dispositivo.'); render(true); OCR.kick(); } else toast('No hay espacio en el navegador para guardarlo.','bad'); }; if(m.size&&f.size!==m.size) confirmBox(`“${f.name}” no pesa lo mismo que el original. ¿Es el mismo manual?`,put,'Sí, usarlo'); else put(); }); }
  const h=$('.rbar h2',v); if(h&&m.ident) h.insertAdjacentHTML('afterend',`<div class="rid" style="flex-basis:100%;order:2">${identHTML(m,true)}</div>`);
 };
 
 /* ----- Zip sin compresión (los PDF ya vienen comprimidos) ----- */
 const CRC_T=(()=>{ const t=new Uint32Array(256); for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xEDB88320^(c>>>1):c>>>1; t[n]=c>>>0; } return t; })();
 function crc32(u8,c=0xFFFFFFFF){ for(let i=0;i<u8.length;i++) c=CRC_T[(c^u8[i])&255]^(c>>>8); return c; }
-async function makeZip(files,prog){ const enc=new TextEncoder(), parts=[], central=[]; let off=0, done=0; const total=files.reduce((a,f)=>a+f.blob.size,0);
+async function makeZip(files,prog){ const enc=new TextEncoder(), parts=[], central=[]; let off=0, done=0; const total=files.reduce((a,f)=>a+(f.raw||f.blob).size,0);
  const dt=new Date(), dosT=(dt.getHours()<<11)|(dt.getMinutes()<<5)|(dt.getSeconds()>>1), dosD=((dt.getFullYear()-1980)<<9)|((dt.getMonth()+1)<<5)|dt.getDate();
  for(const f of files){ const name=enc.encode(f.name); let c=0xFFFFFFFF; const CH=8*1024*1024;
-  for(let i=0;i<f.blob.size;i+=CH){ c=crc32(new Uint8Array(await f.blob.slice(i,i+CH).arrayBuffer()),c); done+=Math.min(CH,f.blob.size-i); prog&&prog(done/total,f.name); await new Promise(r=>setTimeout(r)); }
+  const raw=f.raw||f.blob, met=f.raw?8:0; /* raw: original sin comprimir, cuando blob ya viene comprimido */
+  for(let i=0;i<raw.size;i+=CH){ c=crc32(new Uint8Array(await raw.slice(i,i+CH).arrayBuffer()),c); done+=Math.min(CH,raw.size-i); prog&&prog(done/total,f.name); await new Promise(r=>setTimeout(r)); }
   const crc=(c^0xFFFFFFFF)>>>0, size=f.blob.size;
-  const lh=new DataView(new ArrayBuffer(30)); lh.setUint32(0,0x04034b50,true); lh.setUint16(4,20,true); lh.setUint16(6,0x0800,true); lh.setUint16(8,0,true); lh.setUint16(10,dosT,true); lh.setUint16(12,dosD,true); lh.setUint32(14,crc,true); lh.setUint32(18,size,true); lh.setUint32(22,size,true); lh.setUint16(26,name.length,true); lh.setUint16(28,0,true);
+  const lh=new DataView(new ArrayBuffer(30)); lh.setUint32(0,0x04034b50,true); lh.setUint16(4,20,true); lh.setUint16(6,0x0800,true); lh.setUint16(8,met,true); lh.setUint16(10,dosT,true); lh.setUint16(12,dosD,true); lh.setUint32(14,crc,true); lh.setUint32(18,size,true); lh.setUint32(22,raw.size,true); lh.setUint16(26,name.length,true); lh.setUint16(28,0,true);
   parts.push(lh.buffer,name,f.blob);
-  const ch=new DataView(new ArrayBuffer(46)); ch.setUint32(0,0x02014b50,true); ch.setUint16(4,20,true); ch.setUint16(6,20,true); ch.setUint16(8,0x0800,true); ch.setUint16(10,0,true); ch.setUint16(12,dosT,true); ch.setUint16(14,dosD,true); ch.setUint32(16,crc,true); ch.setUint32(20,size,true); ch.setUint32(24,size,true); ch.setUint16(28,name.length,true); ch.setUint32(42,off,true);
+  const ch=new DataView(new ArrayBuffer(46)); ch.setUint32(0,0x02014b50,true); ch.setUint16(4,20,true); ch.setUint16(6,20,true); ch.setUint16(8,0x0800,true); ch.setUint16(10,met,true); ch.setUint16(12,dosT,true); ch.setUint16(14,dosD,true); ch.setUint32(16,crc,true); ch.setUint32(20,size,true); ch.setUint32(24,raw.size,true); ch.setUint16(28,name.length,true); ch.setUint32(42,off,true);
   central.push(ch.buffer,name); off+=30+name.length+size; }
  const cs=central.reduce((a,b)=>a+(b.byteLength||b.length),0);
  const end=new DataView(new ArrayBuffer(22)); end.setUint32(0,0x06054b50,true); end.setUint16(8,files.length,true); end.setUint16(10,files.length,true); end.setUint32(12,cs,true); end.setUint32(16,off,true);
@@ -216,11 +218,23 @@ vBiblioteca=function(v){ _vBibliotecaID(v); if(LB.open) return;
   const acts=$('.bacts',card); if(acts) acts.insertAdjacentHTML('afterbegin',`<button class="btn sm icon" data-idedit="${m.id}" title="Ficha del documento" aria-label="Ficha del documento">${I.flag}</button>`); }
  const hdr=$('#delAll'); const holder=hdr?hdr.parentElement:null;
  if(holder){ const b=document.createElement('button'); b.className='btn sm'; b.id='libZip'; b.innerHTML=`${I.download||I.upload} Descargar biblioteca`; holder.prepend(b); b.onclick=downloadLibrary; }
- if(Auth.on){ const intro=$('.wrap>div p.muted',v); if(intro) intro.insertAdjacentHTML('beforeend',' <b>Todo queda guardado en tu cuenta</b>: los PDF se suben solos y los abrís desde cualquier dispositivo.'); }
+ if(Auth.on){ const intro=$('.wrap>div p.muted',v); if(intro) intro.insertAdjacentHTML('beforeend',' <b>Los PDF se guardan en este dispositivo</b>; el texto, la ficha y la tapa van a tu cuenta, así buscás en todos desde cualquier lado. Guardá una copia de tus PDF: si se borran los datos del navegador, se pierden.'); }
  if(!v._idBound){ v._idBound=true; v.addEventListener('click',e=>{ const b=e.target.closest('[data-idedit]'); if(b&&route==='biblioteca'){ e.stopPropagation(); identEdit(Store.get('manuals',b.dataset.idedit)); } },true); }
- identPending();
+ identPending(); libSpace(true);
 };
 if(!I.download) I.download=ic('<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>');
+
+/* ----- Dónde está cada PDF, espacio usado y «Liberar la nube» ----- */
+const gbTxt=n=>n>=1e9?(n/1073741824).toLocaleString('es',{maximumFractionDigits:2})+' GB':Math.round(n/1048576).toLocaleString('es')+' MB';
+async function libSpace(fresh){ if(fresh||!Blobs.locOk) await Blobs.scanPdfs(); if(fresh) await Blobs.cloudPdfs(); const el=$('#libSp'); if(!el||LB.open) return; const l=Store.list('manuals').filter(m=>m.hasPdf), here=l.filter(m=>Blobs.loc.has(m.id)), up=l.filter(m=>['synced','remote'].includes(Blobs.state('pdfs',m.id).s)), s=Blobs.space;
+ el.innerHTML=l.length?`${here.length} de ${l.length} PDF en este dispositivo (${gbTxt(here.reduce((a,m)=>a+(m.size||0),0))})${Auth.on&&s?` · Nube: ${gbTxt(s.used)} de ${gbTxt(s.quota)}`:''}${Auth.on&&up.length?` <button class="btn sm" id="libFree">Sacar PDF de la nube (${up.length})</button>`:''}`:''; const b=$('#libFree',el); if(b) b.onclick=freeCloud;
+ $$('[data-sync]').forEach(x=>{ const m=Store.get('manuals',x.dataset.sync); if(m) x.innerHTML=syncTag(m); }); }
+async function freeCloud(){ await Blobs.scanPdfs(); await Blobs.cloudPdfs(); const l=Store.list('manuals').filter(m=>m.hasPdf), up=l.filter(m=>['synced','remote'].includes(Blobs.state('pdfs',m.id).s)), rb=m=>Sync.remoteB['pdfs:'+m.id], sum=a=>a.reduce((n,m)=>n+rb(m).size,0), miss=up.filter(m=>!Blobs.loc.has(m.id));
+ const md=modal({title:'Sacar los PDF de la nube',body:`<p style="margin-top:0">Quedan guardados en este dispositivo y liberás ${gbTxt(sum(up))}. En tus otros dispositivos vas a seguir viendo el texto, pero el PDF solo si ya lo tenían descargado.</p>${miss.length?`<p>${miss.length===1?'Hay 1 que todavía no está':`Hay ${miss.length} que todavía no están`} acá: primero ${miss.length===1?'lo':'los'} descargo (${gbTxt(sum(miss))}).</p>`:''}<p class="muted" style="margin-bottom:0">Los que compartís con una campaña se quedan en la nube.</p>`,foot:'<button class="btn" data-c>Cancelar</button><button class="btn pri" data-s>Sacarlos de la nube</button>'});
+ $('[data-c]',md.el).onclick=md.close; $('[data-s]',md.el).onclick=async()=>{ md.close(); try{ navigator.storage&&navigator.storage.persist&&await navigator.storage.persist(); }catch(e){} let ok=0,n=0,shared=0,bad=0; for(const m of up){ Tasks.set('free',{label:'Sacando PDF de la nube',sub:m.title,done:n,total:up.length}); n++; const size=rb(m)&&rb(m).size;
+   try{ let v=await _idbGet(m.id,'pdfs'); if(!v){ await Blobs.fetchNow('pdfs:'+m.id); v=await _idbGet(m.id,'pdfs'); } /* solo se saca si la copia de acá está completa */ if(!v||!size||v.size!==size){ bad++; continue; } await Blobs.dropCloud(m.id); ok++; }catch(e){ if(e.code==='enuso') shared++; else bad++; } }
+  Tasks.end('free'); toast(`${ok} PDF fuera de la nube.${shared?` ${shared} compartidos con campañas siguen ahí.`:''}${bad?` ${bad} quedaron en la nube porque no pude guardar una copia completa acá.`:''}`,bad?'bad':''); libSpace(true); }; }
+Blobs.scanPdfs().then(()=>{ libSpace(); setTimeout(()=>OCR.kick(),4000); });
 
 /* ----- Filtros y orden de la biblioteca (se aplican sin volver a dibujar la lista) ----- */
 const LBF=Object.assign({q:'',ed:'',org:'',kind:'',cont:'',lang:'',st:'',sort:'new'},lsGet('oz:libf',{}));
@@ -238,7 +252,7 @@ function libFilterBar(l){
   ${kinds.length>1||LBF.kind?s('kind','Tipo','Todos los tipos',kinds.map(k=>[k,k])):''}
   ${conts.length?s('cont','Contenido','Cualquier contenido',conts.map(c=>[c,'Trae '+c.toLowerCase()])):''}
   ${(l.some(m=>m.lang==='en')&&l.some(m=>m.lang!=='en'))||LBF.lang?s('lang','Idioma','Cualquier idioma',[['es','En español'],['en','En inglés']]):''}
-  ${s('st','Estado','Cualquier estado',[['ocr','Leyendo con OCR'],['ready','Texto listo'],['wiki','Ya en la wiki'],['nowiki','Sin pasar a la wiki'],...(Auth.on?[['cloud','En mi cuenta'],['local','Solo en este dispositivo']]:[])])}
+  ${s('st','Estado','Cualquier estado',[['ocr','Leyendo con OCR'],['ready','Texto listo'],['wiki','Ya en la wiki'],['nowiki','Sin pasar a la wiki'],...(Auth.on?[['cloud','PDF en la nube'],['local','PDF en este dispositivo'],['none','Falta el PDF acá']]:[])])}
   ${s('sort','Ordenar','',LBF_SORT)}
   <button class="btn sm ghost" data-lbf-clear ${lbfActive()?'':'hidden'}>Limpiar filtros</button><span class="muted libf-n" aria-live="polite"></span></div>`; }
 function libMatch(m){ const d=m.ident||{};
@@ -249,7 +263,8 @@ function libMatch(m){ const d=m.ident||{};
  const ocr=m.ocr&&m.ocr.done<m.ocr.total;
  if(LBF.st==='ocr'&&!ocr) return false; if(LBF.st==='ready'&&ocr) return false;
  if(LBF.st==='wiki'&&!m.wiki) return false; if(LBF.st==='nowiki'&&m.wiki) return false;
- if(LBF.st==='cloud'||LBF.st==='local'){ const s=Blobs.state('pdfs',m.id).s, inC=s==='synced'||s==='remote'; if((LBF.st==='cloud')!==inC) return false; }
+ if(LBF.st==='cloud'||LBF.st==='local'){ const s=Blobs.state('pdfs',m.id).s, inC=s==='synced'||s==='remote'; if(LBF.st==='cloud'?!inC:!Blobs.loc.has(m.id)) return false; }
+ if(LBF.st==='none'&&(!m.hasPdf||Blobs.state('pdfs',m.id).s!=='none')) return false;
  return true; }
 function libSort(a,b){ switch(LBF.sort){
  case 'old': return (a.added||0)-(b.added||0); case 'az': return (a.title||'').localeCompare(b.title||''); case 'za': return (b.title||'').localeCompare(a.title||'');

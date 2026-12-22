@@ -133,6 +133,7 @@ const Sync={
   if(r.citems&&(r.citems.length||full||first)&&typeof CampShare!=='undefined'&&CampShare.apply(r.citems,full||first)) changed.add('citems');
   if(r.camps){ const s=this.sig(r.camps); const was=this.campSig; Auth.camps=r.camps; Auth.save(); if(s!==was){ this.campSig=s; if(!full&&this.firstDone) this.charFull=true; Auth.emit(); } }
   this.seq=r.seq; this.persist(); this.persistBase();
+  for(const d of r.docs||[]) if(d.c==='manuals'&&d.del&&!Store.data.manuals[d.id]) Blobs.dropLocal(d.id);
   for(const c of changed){ if(SYNC_COLS.includes(c)||c==='characters') lsSet('oz:'+c,Store.data[c]); Store.emit(c,'remote'); }
   if(r.blobs&&r.blobs.length) Blobs.pullNewer();
   if(this.charFull) setTimeout(()=>this.pull(),20);
@@ -157,10 +158,11 @@ const Sync={
  },
  expired(){ Auth.token=null; Auth.save(); this.status('local'); toast('Tu sesión expiró. Volvé a ingresar para sincronizar.','bad'); Auth.emit(); }
 };
-async function wipeLocal(){
+/* Los PDF viven solo en el dispositivo: cambiar de cuenta no los borra; solo si se pide al cerrar sesión (pdfs=true) */
+async function wipeLocal(pdfs){
  for(const c of COLS){ Store.data[c]={}; lsSet('oz:'+c,{}); }
  Store.docs.combat=null; Store.docs.settings={}; lsSet('oz:doc:combat',null); lsSet('oz:doc:settings',{});
- try{ const db=await IDB.open(); for(const st of ['maps','wiki','manuals','trans','pdfs']) db.transaction(st,'readwrite').objectStore(st).clear(); }catch(e){}
+ try{ const db=await IDB.open(); for(const st of ['maps','wiki','manuals','trans',...(pdfs===true?['pdfs']:[])]) db.transaction(st,'readwrite').objectStore(st).clear(); }catch(e){}
  manualCache.clear(); if(typeof WIKI!=='undefined'){ WIKI.mon=[];WIKI.spl=[];WIKI.itm=[];WIKI.sec=[];WIKI.feat=[]; WIKI.reindex(); }
  lsSet('oz:owner',null);
 }
@@ -187,7 +189,14 @@ const Blobs={
   if(t.startsWith('blob:')) return new Blob([b],{type:t.slice(5)});
   if(t==='json+gzip'){ const s=b.stream().pipeThrough(new DecompressionStream('gzip')); return JSON.parse(await new Response(s).text()); }
   return JSON.parse(await b.text()); },
- up(st,k,v){ if(!Auth.on||!BLOB_ST[st]) return; const key=this.key(st,k); this.bmetaSet(key,Date.now());
+ /* ---- PDF: se guardan en el dispositivo. A la nube va solo el que se comparte con una campaña ---- */
+ loc:new Set(), locOk:false, space:null,
+ async scanPdfs(){ try{ const db=await IDB.open(); const l=await new Promise((r,j)=>{ const q=db.transaction('pdfs').objectStore('pdfs').getAllKeys(); q.onsuccess=()=>r(q.result||[]); q.onerror=()=>j(q.error); }); this.loc=new Set(l.map(String)); this.locOk=true; }catch(e){} return this.loc; },
+ async cloudPdfs(){ if(!Auth.on) return null; try{ const r=await api('/pdfs'); for(const k of Object.keys(Sync.remoteB)) if(k.startsWith('pdfs:')) delete Sync.remoteB[k]; for(const b of r.pdfs) Sync.remoteB[b.k]=b; this.space={used:r.used,quota:r.quota,n:r.pdfs.length}; return r; }catch(e){ return null; } },
+ async dropLocal(id){ this.loc.delete(String(id)); await _idbDel(id,'pdfs'); },
+ async dropCloud(id){ const key='pdfs:'+id; for(let i=0,r={more:1};r.more&&i<60;i++) r=await api('/blob?drop=1&k='+encodeURIComponent(key),{method:'DELETE'}); delete Sync.remoteB[key]; this.emitP(key); },
+ share(id,v){ this.up('pdfs',id,v,true); },
+ up(st,k,v,force){ if(!Auth.on||!BLOB_ST[st]||(st==='pdfs'&&!force)) return; const key=this.key(st,k); this.bmetaSet(key,Date.now());
   debounce('blob:'+key,()=>{ this.q.set(key,{op:'put',st,k}); this.emitP(key); this.run(); },st==='manuals'?6000:st==='pdfs'?300:2500); },
  del(st,k){ if(!Auth.on||!BLOB_ST[st]) return; const key=this.key(st,k); delete Sync.bmeta[key]; lsSet(Sync.k('bmeta'),Sync.bmeta); this.q.set(key,{op:'del',st,k}); this.run(); },
  bmetaSet(key,t){ Sync.bmeta[key]=t; lsSet(Sync.k('bmeta'),Sync.bmeta); },
@@ -213,7 +222,7 @@ const Blobs={
  async fetchNow(key){ const rb=Sync.remoteB[key];
   if(key.startsWith('pdfs:')||(rb&&rb.size>BIG)){ const g=await this.getChunked(key); const t=g.type||'';
    let v; if(t.startsWith('blob:')) v=new Blob([g.blob],{type:t.slice(5)}); else if(t==='json+gzip'){ v=JSON.parse(await new Response(g.blob.stream().pipeThrough(new DecompressionStream('gzip'))).text()); } else v=JSON.parse(await g.blob.text());
-   const i=key.indexOf(':'), st=key.slice(0,i), k=key.slice(i+1); await _idbSet(k,v,st); this.bmetaSet(key,g.updated||Date.now()); this.after(st,k); return v; }
+   const i=key.indexOf(':'), st=key.slice(0,i), k=key.slice(i+1); await _idbSet(k,v,st); if(st==='pdfs') this.loc.add(k); this.bmetaSet(key,g.updated||Date.now()); this.after(st,k); return v; }
   const r=await api('/blob?k='+encodeURIComponent(key),{blob:true}); const v=await this.decode(r);
   const i=key.indexOf(':'), st=key.slice(0,i), k=key.slice(i+1); await _idbSet(k,v,st); this.bmetaSet(key,Number(r.headers.get('X-Updated'))||(rb&&rb.updated)||Date.now());
   this.after(st,k); return v; },
@@ -223,21 +232,23 @@ const Blobs={
  state(st,k){ const key=st+':'+k, p=this.prog[key], rb=Sync.remoteB[key];
   if(p&&p.up) return {s:'up',pct:Math.round(p.done/p.total*100)}; if(p&&p.down) return {s:'down',pct:Math.round(p.done/p.total*100)};
   if(this.q.has(key)) return {s:'queued'};
+  if(st==='pdfs'){ const c=rb&&!rb.del, l=this.loc.has(String(k)); return {s:c?(l?'synced':'remote'):l?'local':'none'}; }
   if(rb&&!rb.del) return {s:Sync.bmeta[key]?'synced':'remote'}; return {s:'local'}; },
  newer(key){ const rb=Sync.remoteB[key]; return rb&&!rb.del&&rb.updated>(Sync.bmeta[key]||0); },
  pullNewer(){ for(const [key,rb] of Object.entries(Sync.remoteB)){
+   if(rb.del&&key.startsWith('pdfs:')){ delete Sync.bmeta[key]; continue; }
    if(rb.del){ if(Sync.bmeta[key]&&rb.updated>=Sync.bmeta[key]){ const i=key.indexOf(':'); _idbDel(key.slice(i+1),key.slice(0,i)); delete Sync.bmeta[key]; } continue; }
    if(key.startsWith('pdfs:')||key.startsWith('cf:')) continue;
    if(this.newer(key)&&!this.q.has(key)) this.q.set(key,{op:'get'}); }
   lsSet(Sync.k('bmeta'),Sync.bmeta); this.run(); },
  async uploadLocal(){ try{ const db=await IDB.open();
-  for(const st of Object.keys(BLOB_ST)){ const keys=await new Promise(r=>{ const q=db.transaction(st).objectStore(st).getAllKeys(); q.onsuccess=()=>r(q.result||[]); q.onerror=()=>r([]); });
+  for(const st of Object.keys(BLOB_ST).filter(s=>s!=='pdfs')){ const keys=await new Promise(r=>{ const q=db.transaction(st).objectStore(st).getAllKeys(); q.onsuccess=()=>r(q.result||[]); q.onerror=()=>r([]); });
    for(const k of keys){ const key=this.key(st,String(k)); if(Sync.remoteB[key]&&!Sync.remoteB[key].del) continue; if(!Sync.bmeta[key]) this.bmetaSet(key,Date.now()); this.q.set(key,{op:'put',st,k:String(k)}); } }
   this.run(); }catch(e){} }
 };
-IDB.set=async function(k,v,st='manuals'){ const ok=await _idbSet(k,v,st); if(ok) Blobs.up(st,String(k),v); return ok; };
-IDB.del=async function(k,st='manuals'){ await _idbDel(k,st); Blobs.del(st,String(k)); };
-IDB.get=async function(k,st='manuals'){ const key=st+':'+k; if(Auth.on&&BLOB_ST[st]&&Blobs.newer(key)){ try{ return await Blobs.fetchNow(key); }catch(e){} } return _idbGet(k,st); };
+IDB.set=async function(k,v,st='manuals'){ const ok=await _idbSet(k,v,st); if(ok&&st==='pdfs') Blobs.loc.add(String(k)); if(ok) Blobs.up(st,String(k),v); return ok; };
+IDB.del=async function(k,st='manuals'){ await _idbDel(k,st); if(st==='pdfs') Blobs.loc.delete(String(k)); Blobs.del(st,String(k)); };
+IDB.get=async function(k,st='manuals'){ const key=st+':'+k; if(st==='pdfs'){ const v=await _idbGet(k,st); if(v||!Auth.on||Blobs.state(st,k).s!=='remote') return v; } if(Auth.on&&BLOB_ST[st]&&Blobs.newer(key)){ try{ return await Blobs.fetchNow(key); }catch(e){} } return _idbGet(k,st); };
 
 /* ===== Store conectado a la cuenta ===== */
 {
@@ -269,7 +280,7 @@ async function doLogout(wipe){
  try{ await Sync.push(); }catch(e){}
  try{ await api('/logout',{body:{}}); }catch(e){}
  Auth.token=null; Auth.user=null; Auth.camps=[]; Auth.save(); clearTimeout(Sync.timer); if(typeof CampShare!=='undefined'){ CampShare.data={}; lsSet('oz:citems',{}); }
- if(wipe) await wipeLocal();
+ if(wipe) await wipeLocal(true);
  Store.setMode('local'); Auth.emit(); render();
 }
 async function campOp(op,body){ const r=await api('/camp/'+op,{body}); Auth.camps=r.camps; Auth.save(); Sync.campSig=Sync.sig(r.camps); Sync.charFull=true; await Sync.pull(); Auth.emit(); return r; }

@@ -339,7 +339,7 @@ function accountModal(){
  $('[data-rec]',md.el).onclick=()=>{ const m2=modal({title:'Nuevo código de recuperación',body:fld('Tu contraseña','pass','','password'),foot:`<button class="btn pri" data-s>Generar</button>`}); $('[data-s]',m2.el).onclick=async()=>{ try{ const r=await api('/account',{body:{newRecovery:1,pass:vals(m2.el).pass}}); m2.close(); showRecovery(r.recovery,false); }catch(e){ toast(e.message,'bad'); } }; };
 }
 function logoutDialog(){
- const md=modal({title:'Cerrar sesión',body:`<p style="margin-top:0">Tus datos quedan guardados en tu cuenta.</p><label class="chip" style="cursor:pointer;white-space:normal"><input type="checkbox" name="wipe"> Borrar también lo guardado en este navegador (recomendado si la compu no es tuya)</label>`,foot:`<button class="btn" data-c>Cancelar</button><button class="btn pri" data-s>${I.logout} Cerrar sesión</button>`});
+ const md=modal({title:'Cerrar sesión',body:`<p style="margin-top:0">Tus datos quedan guardados en tu cuenta.</p><label class="chip" style="cursor:pointer;white-space:normal"><input type="checkbox" name="wipe"> Borrar también lo guardado en este navegador (recomendado si la compu no es tuya)</label><p class="muted" style="margin:10px 0 0;font-size:.88rem">Los PDF de tus manuales están solo en este dispositivo: si marcás esta opción, también se borran.</p>`,foot:`<button class="btn" data-c>Cancelar</button><button class="btn pri" data-s>${I.logout} Cerrar sesión</button>`});
  $('[data-c]',md.el).onclick=md.close; $('[data-s]',md.el).onclick=async()=>{ const w=vals(md.el).wipe; md.close(); await doLogout(w); toast('Sesión cerrada.'); };
 }
 document.addEventListener('click',e=>{ const a=e.target.closest('[data-auth]'); if(a){ e.preventDefault(); authModal(a.dataset.auth); } });

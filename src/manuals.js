@@ -69,7 +69,11 @@ function parseHTML(html){ const d=new DOMParser().parseFromString(html,'text/htm
  return parseText(out.join('\n'),true); }
 async function importFiles(files,ui){
  try{ navigator.storage&&navigator.storage.persist&&navigator.storage.persist(); }catch(e){}
- for(const file of files){ const name=file.name.replace(/\.[^.]+$/,''); ui(0,`Abriendo ${file.name}…`);
+ await Blobs.scanPdfs(); let att=0;
+ for(const file of files){ const old=Store.list('manuals').find(m=>m.hasPdf&&m.file===file.name&&m.size===file.size&&!Blobs.loc.has(m.id));
+  /* Un PDF que ya está en la biblioteca pero falta en este dispositivo: se agrega sin duplicar el manual */
+  if(old){ ui(0,`Agregando ${file.name}…`); if(await IDB.set(old.id,file,'pdfs')) att++; else toast(`No hay espacio en el navegador para guardar ${file.name}.`,'bad'); continue; }
+  const name=file.name.replace(/\.[^.]+$/,''); ui(0,`Abriendo ${file.name}…`);
   try{ let content, cover=null, pmeta=null; const ext=(file.name.split('.').pop()||'').toLowerCase(); const isPdf=ext==='pdf'||file.type==='application/pdf';
    if(isPdf) ({content,cover,meta:pmeta}=await parsePdf(file,(p,t)=>ui(p,`${file.name}: ${t}`)));
    else if(ext==='html'||ext==='htm') content=parseHTML(await file.text());
@@ -80,20 +84,21 @@ async function importFiles(files,ui){
    if(pmeta){ meta.pdfTitle=pmeta.title; meta.pdfAuthor=pmeta.author; meta.pdfSubject=pmeta.subject; }
    try{ meta.ident=identifyManual(meta,content); }catch(e){ console.warn(e); }
    ui(1,`${file.name}: guardando…`);
-   if(isPdf&&!(await IDB.set(meta.id,file,'pdfs'))){ toast(`No hay espacio en el navegador para guardar el PDF de ${file.name}. Libera espacio o sube menos libros a la vez.`,'bad'); meta.hasPdf=false; }
+   if(isPdf&&!(await IDB.set(meta.id,file,'pdfs'))){ toast(`No hay espacio en el navegador para guardar el PDF de ${file.name}. Liberá espacio o subí menos libros a la vez.`,'bad'); meta.hasPdf=false; }
    await IDB.set(meta.id,content); manualCache.set(meta.id,content);
    if(Store.assets&&!content.ocrTodo.length){ try{ const a=await Store.assets.upload(new Blob([JSON.stringify(content)],{type:'application/json'})); meta.assetId=a.id; meta.assetUrl=a.url; }catch(e){} }
    Store.put('manuals',meta);
    toast(meta.ocr?`${name}: ${meta.ocr.total} páginas sin texto. Las reconozco con OCR en segundo plano.`:`${name}: ${content.pages.length} páginas · ${identLine(meta)}${meta.ident&&meta.ident.contents.length?' · '+meta.ident.contents.slice(0,4).join(', '):''}.`);
    if(meta.ocr) OCR.kick();
   }catch(e){ console.error(e); toast(`No pude leer ${file.name}: ${e.message||e}`,'bad'); } }
+ if(att){ toast(att===1?'PDF agregado al manual que ya tenías.':`${att} PDF agregados a los manuales que ya tenías.`); OCR.kick(); }
  ui(null);
 }
 
 /* OCR automático en segundo plano */
 const OCR={
  running:false,pool:[],cur:null,paused:!!lsGet('oz:ocrPaused',false),
- pending(){ return Store.list('manuals').filter(x=>x.ocr&&x.ocr.done<x.ocr.total&&x.hasPdf&&!x.ocrFail); },
+ pending(){ return Store.list('manuals').filter(x=>x.ocr&&x.ocr.done<x.ocr.total&&x.hasPdf&&!x.ocrFail&&(Blobs.loc.has(x.id)||Blobs.state('pdfs',x.id).s==='remote')); },
  task(m){ const L=this.pending(); m=m||L[0]; if(!m){ Tasks.end('ocr'); return; } const more=L.filter(x=>x.id!==m.id).length;
   Tasks.set('ocr',{label:`OCR · ${m.title}`,sub:`Página ${Math.min(m.ocr.done+1,m.ocr.total)} de ${m.ocr.total}${more?` · ${more} manual${more>1?'es':''} más en cola`:''}`,done:m.ocr.done,total:m.ocr.total,paused:this.paused,
    pause:()=>{ this.paused=true; lsSet('oz:ocrPaused',true); this.task(); toast('OCR en pausa. Termina la página actual y se detiene.'); },
@@ -185,7 +190,7 @@ function vBiblioteca(v){
  viewDeps=['manuals'];
  const m=LB.open&&Store.get('manuals',LB.open); if(m) return vReader(v,m);
  const l=Store.list('manuals').sort((a,b)=>b.added-a.added);
- v.innerHTML=`<div class="wrap"><div style="--i:0"><h2 class="h1">Manuales</h2><p class="muted" style="margin:4px 0 0;max-width:70ch">PDF con texto buscable. Los escaneados pasan por OCR.</p></div>
+ v.innerHTML=`<div class="wrap"><div style="--i:0"><h2 class="h1">Manuales</h2><p class="muted" style="margin:4px 0 0;max-width:70ch">PDF con texto buscable. Los escaneados pasan por OCR.</p><p class="muted" id="libSp" style="margin:4px 0 0;font-size:.9rem"></p></div>
  <div class="cols2 lib2" style="--i:1">
   <div class="drop" id="drop" tabindex="0" role="button" aria-label="Subir manuales">${I.upload}<div class="h3">Subir manuales</div><div class="muted" style="font-size:.9rem">PDF, TXT, MD o HTML. Arrastrá o tocá.</div><input type="file" id="fin" accept=".pdf,.txt,.md,.markdown,.html,.htm" multiple hidden><div id="pg" hidden><div class="prog"><i id="pgb"></i></div><small class="muted" id="pgt"></small></div></div>
   <div class="panel"><h3 class="h3" style="margin-bottom:8px">Buscar en todos los manuales</h3><div class="search" style="max-width:none">${I.search}<input class="inp" id="lq" placeholder="Ej.: agarre, bola de fuego, cobertura…" value="${esc(LB.q)}" aria-label="Buscar en manuales"></div><div id="lres" style="display:flex;flex-direction:column;gap:8px;margin-top:10px;max-height:420px;overflow:auto"></div></div>
@@ -204,7 +209,7 @@ function vBiblioteca(v){
  fin.onchange=()=>{ if(fin.files.length) importFiles([...fin.files],ui); };
  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')}; drop.ondragleave=()=>drop.classList.remove('over');
  drop.ondrop=e=>{ e.preventDefault(); drop.classList.remove('over'); if(e.dataTransfer.files.length) importFiles([...e.dataTransfer.files],ui); };
- let tok=0; const doSearch=async()=>{ const my=++tok; const r=$('#lres'); if(!r) return; if(LB.q.trim().length<2){ r.innerHTML=`<span class="muted" style="font-size:.9rem">${l.length?'Escribí al menos 2 letras. En los manuales en inglés también busca la traducción.':'Sube un manual para empezar a buscar.'}</span>`; return; }
+ let tok=0; const doSearch=async()=>{ const my=++tok; const r=$('#lres'); if(!r) return; if(LB.q.trim().length<2){ r.innerHTML=`<span class="muted" style="font-size:.9rem">${l.length?'Escribí al menos 2 letras. En los manuales en inglés también busca la traducción.':'Subí un manual para empezar a buscar.'}</span>`; return; }
   r.innerHTML='<span class="muted">Buscando…</span>'; const hits=await searchManuals(LB.q); if(my!==tok) return;
   r.innerHTML=hits.length?hits.map((h,i)=>`<div class="hit" data-h="${i}"><small>${esc(h.m.title)} · pág. ${h.p+1}</small><div style="font-size:.92rem">${hl(h.snip,h.term)}</div></div>`).join(''):'<span class="muted">Sin coincidencias.</span>';
   r.onclick=e=>{ const x=e.target.closest('[data-h]'); if(!x) return; const h=hits[+x.dataset.h]; LB.open=h.m.id; LB.page=h.p; LB.inq=h.term; LB.mode=null; render(); }; };
@@ -228,7 +233,7 @@ async function vReader(v,m){
   <div class="search" style="max-width:240px">${I.search}<input class="inp" id="rq" placeholder="Buscar en este manual" value="${esc(LB.inq)}" aria-label="Buscar en este manual"></div>
   <div class="row" style="gap:6px;flex-wrap:nowrap"><input class="inp mono" id="rp" type="number" min="1" max="${m.pages}" value="${LB.page+1}" style="width:84px" aria-label="Ir a página"><span class="muted mono">/ ${m.pages}</span></div>
   ${LB.mode==='pdf'||LB.mode==='dual'?`<div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm icon" id="zo" aria-label="Alejar">−</button><button class="btn sm icon" id="zi" aria-label="Acercar">+</button></div>`:''}</div>
-  ${!hasPdf&&m.hasPdf===undefined?`<div class="ixnote" style="margin-bottom:14px">Este manual se subió con la versión anterior y no guardó el PDF original. Quítalo y vuelve a subirlo para verlo con sus imágenes.</div>`:''}
+  ${!hasPdf&&m.hasPdf===undefined?`<div class="ixnote" style="margin-bottom:14px">Este manual se subió con la versión anterior y no guardó el PDF original. Quitalo y volvé a subirlo para verlo con sus imágenes.</div>`:''}
   ${m.ocr&&m.ocr.done<m.ocr.total?`<div class="ixnote" style="margin-bottom:14px">Reconociendo texto con OCR: <span data-ocr="${m.id}">${ocrLabel(m)}</span>. Podés leer el PDF mientras tanto; la búsqueda mejora a medida que avanza.</div>`:''}
   <div id="trstat" class="muted" style="font-size:.85rem;margin-bottom:8px"></div>
   <div class="reader"><nav class="toc" aria-label="Índice" id="rtoc"></nav><div id="rpages"></div></div>`;

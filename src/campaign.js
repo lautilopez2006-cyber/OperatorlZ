@@ -24,7 +24,9 @@ const CampShare={
  async put(camp,it){ it.updated=Date.now(); this.recent[it.id]=[camp,it,Date.now()]; (this.data[camp]=this.data[camp]||{})[it.id]=it; this.save(); Store.emit('citems','local');
   try{ const r=await api('/camp/item',{body:{id:camp,item:it}}); it.updated=r.updated; this.save(); return true; }catch(e){ delete this.recent[it.id]; this.err(e); return false; } },
  async del(camp,id){ delete this.recent[id]; const m=this.data[camp]||{}, it=m[id]; delete m[id]; this.save(); Store.emit('citems','local');
-  try{ await api('/camp/item',{body:{id:camp,item:{id,del:1}}}); if(it&&it.blob&&it.blob.startsWith('cf:')) api('/blob?k='+encodeURIComponent(it.blob),{method:'DELETE'}).catch(()=>{}); }catch(e){ this.err(e); } },
+  try{ await api('/camp/item',{body:{id:camp,item:{id,del:1}}}); if(it&&it.blob&&it.blob.startsWith('cf:')) api('/blob?k='+encodeURIComponent(it.blob),{method:'DELETE'}).catch(()=>{});
+   /* un PDF que se dejó de compartir vuelve a estar solo en el dispositivo */
+   if(it&&it.man&&it.blob==='pdfs:'+it.man&&Blobs.loc.has(it.man)) Blobs.dropCloud(it.man).catch(()=>{}); }catch(e){ this.err(e); } },
  /* sube un archivo al espacio del DM y lo agrega como elemento */
  async addBlob(camp,blob,o){ const id='ci'+uid(), key='cf:'+id;
   try{ await Blobs.putChunked(key,blob,'blob:'+(blob.type||''),Date.now()); delete Blobs.prog[key]; Blobs.emitP(key); }
@@ -57,7 +59,7 @@ Store.on((c,origin)=>{ if(c==='npcs'&&origin==='local') debounce('ciNpc',()=>Cam
 /* ----- Agregar material (DM) ----- */
 function campAdd(camp){
  const c=Auth.camp(camp); if(!c) return;
- const md=modal({title:`Agregar a ${c.name}`,body:`<div class="ci-add">${[['npc','PNJ','De tu lista de PNJ (sin sus secretos ni notas)'],['map','Mapa','Una imagen del mapa'],['pdf','PDF','Uno de tus manuales'],['file','Archivo','Imagen, PDF, documento… (hasta 400 MB)'],['link','Enlace','Una página web'],['note','Nota','Texto: un resumen, una carta, una pista']].map(([k,t,s])=>`<button class="ci-opt" data-k="${k}">${I[CI_KINDS[k][1]]||''}<b>${t}</b><small>${s}</small></button>`).join('')}</div>
+ const md=modal({title:`Agregar a ${c.name}`,body:`<div class="ci-add">${[['npc','PNJ','De tu lista de PNJ (sin sus secretos ni notas)'],['map','Mapa','Una imagen del mapa'],['pdf','PDF','Uno de tus manuales'],['file','Archivo','Imagen, PDF, documento… (hasta 100 MB)'],['link','Enlace','Una página web'],['note','Nota','Texto: un resumen, una carta, una pista']].map(([k,t,s])=>`<button class="ci-opt" data-k="${k}">${I[CI_KINDS[k][1]]||''}<b>${t}</b><small>${s}</small></button>`).join('')}</div>
   <label class="chip" style="cursor:pointer;margin-top:12px"><input type="checkbox" id="ciVis"> Que los jugadores lo vean desde ya</label>${grpSelect(camp,'',' id="ciGrp"')}`});
  md.el.addEventListener('click',e=>{ const b=e.target.closest('[data-k]'); if(!b) return; const vis=$('#ciVis',md.el).checked?1:0, grp=$('#ciGrp',md.el)?.value||''; md.close(); campAddKind(camp,b.dataset.k,vis,grp); });
 }
@@ -72,10 +74,10 @@ function campAddKind(camp,k,vis,grp){
  if(k==='pdf'){ const l=Store.list('manuals').filter(m=>m.hasPdf).sort((a,b)=>(a.title||'').localeCompare(b.title||''));
   if(!l.length){ toast('No tenés manuales con PDF guardado. Subilos en Manuales.'); return; }
   const md=modal({title:'Elegí un manual',body:`<input class="inp" id="ciQ" placeholder="Buscar…" style="margin-bottom:8px"><div class="ci-pick" id="ciL"></div>`});
-  const draw=q=>{ q=norm(q||''); $('#ciL',md.el).innerHTML=l.filter(m=>!q||norm(m.title).includes(q)).map(m=>{ const st=Blobs.state('pdfs',m.id).s; return `<button class="ci-row" data-m="${m.id}"><span><b>${esc(m.title)}</b> <small class="muted">${st==='synced'||st==='remote'?'en tu cuenta':'se sube a tu cuenta al agregarlo'}</small></span></button>`; }).join(''); };
+  const draw=q=>{ q=norm(q||''); $('#ciL',md.el).innerHTML=l.filter(m=>!q||norm(m.title).includes(q)).map(m=>{ const st=Blobs.state('pdfs',m.id).s; return `<button class="ci-row" data-m="${m.id}"><span><b>${esc(m.title)}</b> <small class="muted">${st==='synced'||st==='remote'?'ya está en la nube':st==='none'?'el PDF no está en este dispositivo':`se sube para tus jugadores${m.size?' · '+fmtMB(m.size):''}`}</small></span></button>`; }).join(''); };
   draw(''); $('#ciQ',md.el).oninput=e=>draw(e.target.value);
   $('#ciL',md.el).onclick=async e=>{ const b=e.target.closest('[data-m]'); if(!b) return; const m=Store.get('manuals',b.dataset.m); md.close();
-   const st=Blobs.state('pdfs',m.id).s; if(st==='local'){ const v=await _idbGet(m.id,'pdfs'); if(v) Blobs.up('pdfs',m.id,v); }
+   const st=Blobs.state('pdfs',m.id).s; if(st==='none'){ toast('Ese PDF no está en este dispositivo. Compartilo desde donde lo tengas guardado.','bad'); return; } if(m.size>100*1048576){ toast('Ese PDF supera los 100 MB y no se puede compartir.','bad'); return; } if(st==='local'){ const v=await _idbGet(m.id,'pdfs'); if(v) Blobs.share(m.id,v); }
    await CampShare.put(camp,Object.assign(base,{title:m.title,man:m.id,blob:'pdfs:'+m.id,mime:'application/pdf'})); toast(`${m.title} agregado. Los jugadores lo descargan desde su campaña.`); }; return; }
  if(k==='map'){ const md=modal({title:'Compartir un mapa',body:`<p style="margin-top:0">Hay dos formas:</p><div class="ci-add"><button class="ci-opt" data-w="ed">${I.map}<b>Desde el editor de mapas</b><small>Abrí el mapa, tocá Exportar y después “Compartir con la campaña”. Sale con la mejor calidad y sin tus notas de DM.</small></button><button class="ci-opt" data-w="up">${I.file}<b>Subir una imagen</b><small>Un mapa que tengas como imagen (JPG, PNG, WebP).</small></button></div>`});
   md.el.addEventListener('click',e=>{ const w=e.target.closest('[data-w]'); if(!w) return; md.close(); if(w.dataset.w==='ed') go('mapas'); else pickFile('image/*',f=>campUpload(camp,f,Object.assign(base,{kind:'map'}))); }); return; }
@@ -87,7 +89,7 @@ function campAddKind(camp,k,vis,grp){
    md.close(); await CampShare.put(camp,Object.assign(base,{title:f.title.trim()||(k==='link'?url.replace(/^https?:\/\//,''):'Nota'),url,text:f.text})); toast(k==='link'?'Enlace agregado.':'Nota agregada.'); }; }
 }
 function pickFile(accept,cb){ const i=document.createElement('input'); i.type='file'; if(accept) i.accept=accept; i.onchange=()=>{ if(i.files&&i.files[0]) cb(i.files[0]); }; i.click(); }
-async function campUpload(camp,f,base){ if(f.size>400*1048576){ toast('El archivo supera los 400 MB.','bad'); return; }
+async function campUpload(camp,f,base){ if(f.size>100*1048576){ toast('El archivo supera los 100 MB.','bad'); return; }
  toast(`Subiendo ${f.name}…`); const it=await CampShare.addBlob(camp,f,Object.assign({},base,{title:base.title||f.name.replace(/\.[^.]+$/,''),fname:f.name}));
  if(it) toast(`${f.name} agregado a la campaña.`); }
 

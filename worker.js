@@ -50,7 +50,8 @@ async function pbkdf2(pass, salt) {
 const CODE_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const mkCode = n => { const a = new Uint8Array(n); crypto.getRandomValues(a); return [...a].map(x => CODE_ABC[x % CODE_ABC.length]).join(''); };
 const UNAME = /^[a-z0-9_.\-]{3,24}$/;
-const PART = 1536 * 1024, MAX_DOC = 1900 * 1024, MAX_BLOB = 400 * 1024 * 1024, QUOTA = 4 * 1024 * 1024 * 1024, CHUNK = 4 * PART;
+// Límites para el plan gratuito de Cloudflare: 1 GB para toda la base. 100 MB por archivo, 300 MB por cuenta y 800 MB entre todas
+const PART = 1536 * 1024, MAX_DOC = 1900 * 1024, MAX_BLOB = 100 * 1024 * 1024, QUOTA = 300 * 1024 * 1024, TOTAL = 800 * 1024 * 1024, CHUNK = 4 * PART;
 const SESSION_DAYS = 365, STALE = 10 * 60e3;
 /* Lo único que el DM puede cambiar en la ficha de un jugador: nivel y lo que se recalcula al subir, y PG/estados del combate */
 const itemGroup = d => { try { const o = JSON.parse(d || '{}'); return o && o.grp ? String(o.grp) : null; } catch (e) { return null; } };
@@ -113,6 +114,7 @@ export class OzDB extends DurableObject {
       if (p === '/sync' && m === 'POST') return this.sync(u, await req.json());
       if (p === '/brew/share' && m === 'POST') return this.brewShare(u, await req.json());
       if (p === '/brew/unshare' && m === 'POST') { const b = await req.json(); this.sql.exec(`DELETE FROM brews WHERE id=? AND uid=?`, String(b.id || ''), u.id); return json({ ok: true }); }
+      if (p === '/pdfs' && m === 'GET') return this.pdfs(u);
       if (p === '/blob') {
         const k = url.searchParams.get('k') || '';
         if (!k || k.length > 200) return fail('Clave inválida');
@@ -120,6 +122,7 @@ export class OzDB extends DurableObject {
         if (m === 'GET') return this.blobGet(u, k, url);
         if (m === 'PUT' && url.searchParams.has('off')) return this.blobChunk(u, k, req, url);
         if (m === 'PUT') return this.blobPut(u, k, req);
+        if (m === 'DELETE' && url.searchParams.has('drop')) return this.blobDrop(u, k);
         if (m === 'DELETE') return this.blobDel(u, k);
       }
       if (p === '/cblob' && m === 'GET') return this.campBlob(u, url);
@@ -231,7 +234,7 @@ export class OzDB extends DurableObject {
   }
   sync(u, b) {
     const list = Array.isArray(b.docs) ? b.docs.slice(0, 500) : [], acc = [], rej = [];
-    let bytes = u.bytes || 0;
+    let bytes = u.bytes || 0, viejos;
     this.ctx.storage.transactionSync(() => {
       for (const d of list) {
         const c = String(d.c || ''), id = String(d.id || '');
@@ -243,7 +246,7 @@ export class OzDB extends DurableObject {
         if (ex && ex.updated - upd > STALE) { acc.push({ c, id, stale: 1, updated: ex.updated }); continue; }
         if (ex && upd <= ex.updated) upd = ex.updated + 1;
         const delta = len - (ex ? ex.len || 0 : 0);
-        if (delta > 0 && bytes + delta > QUOTA) { rej.push({ c, id, why: 'cuota' }); continue; }
+        if (delta > 0 && bytes + delta > QUOTA && bytes + delta > QUOTA + (viejos ??= this.pdfBytes(u.id))) { rej.push({ c, id, why: 'cuota' }); continue; }
         bytes += delta;
         this.sql.exec(`INSERT INTO docs(uid,c,id,data,updated,del,seq) VALUES(?,?,?,?,?,?,?) ON CONFLICT(uid,c,id) DO UPDATE SET data=excluded.data, updated=excluded.updated, del=excluded.del, seq=excluded.seq`, u.id, c, id, data, upd, d.del ? 1 : 0, this.seq());
         acc.push({ c, id, updated: upd });
@@ -294,7 +297,7 @@ export class OzDB extends DurableObject {
     const ex = this.one(`SELECT updated,size FROM blobs WHERE uid=? AND k=?`, u.id, k);
     if (ex && ex.updated > upd) return json({ ok: true, stale: 1 });
     const delta = buf.byteLength - (ex ? ex.size || 0 : 0);
-    if (delta > 0 && (u.bytes || 0) + delta > QUOTA) return fail('Llegaste al límite de espacio de tu cuenta.', 413, 'cuota');
+    const no = this.lleno(u, delta); if (no) return no;
     this.ctx.storage.transactionSync(() => {
       this.sql.exec(`DELETE FROM blobparts WHERE uid=? AND k=?`, u.id, k);
       const n = Math.max(1, Math.ceil(buf.byteLength / PART));
@@ -307,33 +310,79 @@ export class OzDB extends DurableObject {
   async blobChunk(u, k, req, url) {
     const off = Number(url.searchParams.get('off')) || 0, total = Number(url.searchParams.get('total')) || 0, fin = url.searchParams.get('final') === '1';
     if (off % PART) return fail('Desplazamiento inválido');
-    if (total > MAX_BLOB) return fail('El archivo es demasiado grande para la nube (máximo 400 MB).', 413, 'grande');
+    if (total > MAX_BLOB) return fail('El archivo es demasiado grande para la nube (máximo 100 MB).', 413, 'grande');
     const buf = await req.arrayBuffer(); if (buf.byteLength > CHUNK) return fail('Parte demasiado grande');
     const stage = k + '#up', upd = Number(req.headers.get('X-Updated')) || now(), type = (req.headers.get('X-Type') || '').slice(0, 60);
     const ex = this.one(`SELECT size FROM blobs WHERE uid=? AND k=?`, u.id, k);
-    if (off === 0) { const delta = total - (ex ? ex.size || 0 : 0); if (delta > 0 && (u.bytes || 0) + delta > QUOTA) return fail('Llegaste al límite de espacio de tu cuenta (4 GB).', 413, 'cuota'); }
+    if (off === 0) { const delta = total - (ex ? ex.size || 0 : 0); const no = this.lleno(u, delta); if (no) return no; this.purge(); }
     this.ctx.storage.transactionSync(() => {
       if (off === 0) this.sql.exec(`DELETE FROM blobparts WHERE uid=? AND k=?`, u.id, stage);
       const base = off / PART, n = Math.max(1, Math.ceil(buf.byteLength / PART));
+      this.sql.exec(`INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v`, 'up|' + u.id + '|' + stage, now());
       for (let i = 0; i < n; i++) this.sql.exec(`INSERT OR REPLACE INTO blobparts(uid,k,n,data) VALUES(?,?,?,?)`, u.id, stage, base + i, buf.slice(i * PART, (i + 1) * PART));
       if (fin) {
         const parts = this.one(`SELECT COUNT(*) AS c FROM blobparts WHERE uid=? AND k=?`, u.id, stage).c;
         this.sql.exec(`DELETE FROM blobparts WHERE uid=? AND k=?`, u.id, k);
         this.sql.exec(`UPDATE blobparts SET k=? WHERE uid=? AND k=?`, k, u.id, stage);
+        this.sql.exec(`DELETE FROM meta WHERE k=?`, 'up|' + u.id + '|' + stage);
         this.sql.exec(`INSERT INTO blobs(uid,k,type,size,parts,updated,del,seq) VALUES(?,?,?,?,?,?,0,?) ON CONFLICT(uid,k) DO UPDATE SET type=excluded.type,size=excluded.size,parts=excluded.parts,updated=excluded.updated,del=0,seq=excluded.seq`, u.id, k, type, total, parts, upd, this.seq());
         this.sql.exec(`UPDATE users SET bytes=MAX(0,bytes+?) WHERE id=?`, total - (ex ? ex.size || 0 : 0), u.id);
       }
     });
     return json({ ok: true, seq: this.curSeq() });
   }
+  /* ----- Espacio ----- */
+  pdfBytes(uid) { return this.one(`SELECT COALESCE(SUM(size),0) AS n FROM blobs WHERE del=0 AND k LIKE 'pdfs:%'` + (uid ? ` AND uid=?` : ''), ...(uid ? [uid] : [])).n; }
+  /* Los PDF que quedaron de antes no cuentan: su dueño los tiene que bajar, pero mientras tanto puede seguir guardando */
+  lleno(u, delta) {
+    if (delta <= 0) return null;
+    if ((u.bytes || 0) - this.pdfBytes(u.id) + delta > QUOTA) return fail('Llegaste al límite de espacio de tu cuenta (300 MB).', 413, 'cuota');
+    if (this.one(`SELECT COALESCE(SUM(bytes),0) AS n FROM users`).n - this.pdfBytes() + delta > TOTAL) return fail('La nube de OperatorlZ está llena. Avisale a Lau.', 413, 'cuota');
+    return null;
+  }
+  /* Borra de a poco los pedazos que no son de ningún archivo: PDF que ya se sacaron y subidas cortadas hace más de un día.
+     De a pocos porque borrar cientos de MB de una sola vez hace fallar al servidor. Devuelve si queda algo por borrar. */
+  purge(max = 40) {
+    let left = max;
+    for (const o of this.all(`SELECT uid,k,COUNT(*) AS c FROM blobparts p WHERE NOT EXISTS(SELECT 1 FROM blobs b WHERE b.uid=p.uid AND b.k=p.k AND b.del=0) GROUP BY uid,k`)) {
+      if (o.k.endsWith('#up')) { const t = this.one(`SELECT v FROM meta WHERE k=?`, 'up|' + o.uid + '|' + o.k); if (t && now() - t.v < 864e5) continue; }
+      if (left <= 0) return true;
+      const q = Math.min(left, o.c);
+      this.sql.exec(`DELETE FROM blobparts WHERE uid=? AND k=? AND n IN (SELECT n FROM blobparts WHERE uid=? AND k=? LIMIT ?)`, o.uid, o.k, o.uid, o.k, q);
+      left -= q; if (q < o.c) return true;
+      this.sql.exec(`DELETE FROM meta WHERE k=?`, 'up|' + o.uid + '|' + o.k);
+    }
+    return false;
+  }
+  compartidos(uid) { const s = new Set(); for (const r of this.all(`SELECT i.data FROM citems i JOIN camps c ON c.id=i.camp WHERE c.dm=? AND i.del=0`, uid)) try { const b = JSON.parse(r.data).blob; if (b) s.add(b); } catch (e) {} return s; }
+  pdfs(u) {
+    this.purge();
+    const l = this.all(`SELECT k,type,size,updated,del FROM blobs WHERE uid=? AND del=0 AND k LIKE 'pdfs:%'`, u.id), c = l.length ? this.compartidos(u.id) : new Set();
+    for (const b of l) if (c.has(b.k)) b.shared = 1;
+    return json({ used: u.bytes || 0, quota: QUOTA, pdfs: l });
+  }
+  /* Saca un PDF de la nube sin avisar a los otros dispositivos que se borró: sus copias locales tienen que quedar.
+     Si responde more, hay que volver a llamar hasta terminar de liberar el espacio. */
+  blobDrop(u, k) {
+    if (!k.startsWith('pdfs:')) return fail('Solo se pueden liberar los PDF.');
+    const ex = this.one(`SELECT size,del FROM blobs WHERE uid=? AND k=?`, u.id, k);
+    if (ex && !ex.del) {
+      if (this.compartidos(u.id).has(k)) return fail('Está compartido en una campaña.', 409, 'enuso');
+      this.ctx.storage.transactionSync(() => {
+        this.sql.exec(`DELETE FROM blobs WHERE uid=? AND k=?`, u.id, k);
+        this.sql.exec(`UPDATE users SET bytes=MAX(0,bytes-?) WHERE id=?`, ex.size || 0, u.id);
+      });
+    }
+    return json({ ok: true, more: this.purge() });
+  }
   blobDel(u, k) {
     const ex = this.one(`SELECT size FROM blobs WHERE uid=? AND k=?`, u.id, k);
     if (!ex) return json({ ok: true });
     this.ctx.storage.transactionSync(() => {
-      this.sql.exec(`DELETE FROM blobparts WHERE uid=? AND k=?`, u.id, k);
       this.sql.exec(`UPDATE blobs SET del=1,size=0,parts=0,updated=?,seq=? WHERE uid=? AND k=?`, now(), this.seq(), u.id, k);
       this.sql.exec(`UPDATE users SET bytes=MAX(0,bytes-?) WHERE id=?`, ex.size || 0, u.id);
     });
+    this.purge();
     return json({ ok: true });
   }
 
