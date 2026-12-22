@@ -37,6 +37,7 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 | `guia.js` | Guía de especies y clases (`GUIA`): al crear el personaje, botón «Guía de…» en Editar y «Cómo se juega» en Jugar/Hoja. Detalladas para las del grupo; el resto se arma con los datos de la app. También pone el nombre en inglés en los selectores |
 | `pulido.js`, `pulido.css` | «Al combate» lleva a la pestaña Combate (solo en modo DM), botón de dados que se esconde al bajar en celular, y ajustes de celular (combate compacto, casillas de Jugar, buscador) |
 | `machete.js` | Sección **Machete** (`#machete`, en el Compendio): cada característica con su salvación y sus habilidades como en la hoja, «¿Qué tiro?» por situación, CD y conceptos básicos. Con un personaje elegido muestra sus números y se tiran tocándolos |
+| `taller.js`, `taller-editor.js`, `taller-datos.js`, `taller-tema.js`, `taller.css` | Sección **Taller** (`#taller`): documentos con la sintaxis de Homebrewery. `taller.js`: biblioteca, vista de páginas (`TlFrame`), compartir y lectura (`#leer/CÓDIGO`); `taller-editor.js`: editor y vista previa en vivo de los formularios (`tlLive`, envuelve `editMonster`, `editNPC` y `hbEditor`); `taller-datos.js`: datos de la app → texto (`tlMonster`, `tlNpc`, `tlPC`, `tlHb`…), plantillas y menú de fragmentos; `taller-tema.js`: CSS de las páginas |
 | `init.js` | Arranque |
 
 ## Decisiones ya tomadas
@@ -57,6 +58,7 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 - **Inventario:** el equipo inicial se agrega una sola vez (`kitDone`), cada objeto y arma tiene un id único (`fixInvIds`) y la sincronización toma como base lo que de verdad se mandó (`snap` en `Sync.push`). `tests/inventario.js` es la prueba (instrucciones adentro).
 - Sin cuenta, todo se guarda en el navegador (localStorage e IndexedDB). Con cuenta, se sincroniza.
 - **Al combate:** cualquier botón «Al combate» o «Llevar al combate» suma y después cierra la ventana y va a Combate (`pulido.js`). En modo jugador no navega.
+- **Taller:** los documentos son la colección `brews`. El motor (`vendor/taller/taller.min.js`: CodeMirror + marked-hbfm) se carga recién al usarlo; su fuente está en `vendor/taller/fuente` (`npm i && npm run build`). Las páginas van en un iframe con `sandbox` **sin scripts**: no agregarle `allow-scripts`, porque se abren documentos ajenos. Los temas usan los nombres de clase de Homebrewery, pero el dibujo es propio: no copiar los fondos, marcos ni tipografías de los manuales de D&D. `tlMonster` y `hbwParse` tienen que seguir siendo ida y vuelta. Los enlaces compartidos viven en la tabla `brews` de `worker.js`: leer es público con el código, escribir solo su dueño.
 - **Forjado:** el +1 a la CA de Protección integrada se suma solo en `charRules`.
 - **Conexión:** si la página se abre como archivo (`file://`), `API_BASE` en `cloud.js` apunta al servidor publicado.
 - No uses logos ni arte con marca registrada (por ejemplo, el logo de D&D).

@@ -12,3 +12,4 @@ node_modules
 .wrangler
 CLAUDE.md
 tests
+vendor/taller/fuente

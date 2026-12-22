@@ -85,6 +85,8 @@ export class OzDB extends DurableObject {
     s.exec(`CREATE TABLE IF NOT EXISTS citems(camp TEXT, id TEXT, data TEXT, vis INTEGER DEFAULT 0, updated INTEGER, del INTEGER DEFAULT 0, seq INTEGER, PRIMARY KEY(camp,id))`);
     s.exec(`CREATE INDEX IF NOT EXISTS citems_seq ON citems(camp,seq)`);
     /* Grupos dentro de una campaña: cada jugador está en uno (o en ninguno) y solo ve a los de su grupo */
+    /* documentos del Taller compartidos con un enlace de solo lectura */
+    s.exec(`CREATE TABLE IF NOT EXISTS brews(id TEXT PRIMARY KEY, uid TEXT, data TEXT, updated INTEGER)`);
     s.exec(`CREATE TABLE IF NOT EXISTS cgroups(camp TEXT, id TEXT, name TEXT, created INTEGER, PRIMARY KEY(camp,id))`);
     s.exec(`CREATE TABLE IF NOT EXISTS mgroups(camp TEXT, uid TEXT, grp TEXT, PRIMARY KEY(camp,uid))`);
   }
@@ -100,6 +102,7 @@ export class OzDB extends DurableObject {
       if (p === '/register' && m === 'POST') return this.register(await req.json(), req);
       if (p === '/login' && m === 'POST') return this.login(await req.json(), req);
       if (p === '/recover' && m === 'POST') return this.recover(await req.json(), req);
+      if (p === '/brew' && m === 'GET') return this.brewGet(url);
       const u = await this.auth(req);
       if (!u) return fail('Tu sesión expiró. Volvé a ingresar.', 401, 'auth');
       if (p === '/me') return json({ user: this.pub(u), camps: this.camps(u.id), seq: this.curSeq(), used: u.bytes || 0, quota: QUOTA });
@@ -108,6 +111,8 @@ export class OzDB extends DurableObject {
       if (p === '/account' && m === 'POST') return this.account(u, await req.json());
       if (p === '/poll') return this.poll(u, url);
       if (p === '/sync' && m === 'POST') return this.sync(u, await req.json());
+      if (p === '/brew/share' && m === 'POST') return this.brewShare(u, await req.json());
+      if (p === '/brew/unshare' && m === 'POST') { const b = await req.json(); this.sql.exec(`DELETE FROM brews WHERE id=? AND uid=?`, String(b.id || ''), u.id); return json({ ok: true }); }
       if (p === '/blob') {
         const k = url.searchParams.get('k') || '';
         if (!k || k.length > 200) return fail('Clave inválida');
@@ -242,6 +247,22 @@ export class OzDB extends DurableObject {
       this.sql.exec(`UPDATE users SET bytes=? WHERE id=?`, Math.max(0, bytes), u.id);
     });
     return json({ ok: true, acc, rej, seq: this.curSeq() });
+  }
+
+  /* ----- Taller: documentos compartidos. Leer es público (hace falta el código); crear, cambiar y borrar, solo su dueño ----- */
+  brewGet(url) {
+    const id = url.searchParams.get('id') || '';
+    const r = /^[a-f0-9]{24}$/.test(id) && this.one(`SELECT data, updated FROM brews WHERE id=?`, id);
+    return r ? raw(`{"data":${r.data},"updated":${r.updated}}`) : fail('Ese documento no existe o ya no se comparte.', 404, 'notfound');
+  }
+  brewShare(u, b) {
+    if (!b.data || typeof b.data !== 'object' || typeof b.data.text !== 'string') return fail('Documento inválido');
+    const data = JSON.stringify(b.data); if (data.length > MAX_DOC) return fail('El documento es demasiado grande para compartirlo.', 413, 'grande');
+    let id = String(b.id || '');
+    if (id) { const ex = this.one(`SELECT uid FROM brews WHERE id=?`, id); if (!ex || ex.uid !== u.id) return fail('Ese enlace ya no existe.', 404, 'gone'); }
+    else { if (this.one(`SELECT COUNT(*) AS n FROM brews WHERE uid=?`, u.id).n >= 200) return fail('Llegaste al máximo de 200 documentos compartidos.'); id = rid(12); }
+    this.sql.exec(`INSERT INTO brews(id,uid,data,updated) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, updated=excluded.updated`, id, u.id, data, now());
+    return json({ ok: true, id });
   }
 
   /* ----- Archivos (capas de mapas, wiki importada, texto de manuales) ----- */

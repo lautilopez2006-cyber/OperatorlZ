@@ -219,7 +219,7 @@ function hbwMonster(body){
   if(tr&&tr[2]){ last={name:hbwText(tr[2]).replace(/\.$/,''),desc:hbwText(tr[3])}; m[sec].push(last); continue; }
   if(last){ last.desc=(last.desc+' '+hbwText(l)).trim(); }
   else if(m.name) m[sec].push({name:'',desc:hbwText(l)}); }
- for(const [s] of CF_SECS) m[s]=m[s].map(x=>x.name?`${x.name}: ${x.desc}`:x.desc).filter(Boolean);
+ for(const [s] of CF_SECS) m[s]=m[s].map(x=>x.name?(x.desc?`${x.name}: ${x.desc}`:x.name+'.'):x.desc).filter(Boolean);
  if(!m.type) m.type='Monstruosidad'; if(!CR_XP[m.cr]) m.cr=String(m.cr||'1');
  return m.name?m:null; }
 function hbwParse(text){ text=String(text||'').replace(/\r/g,''); return hbwBlocks(text).map(b=>{ const m=hbwMonster(b.body); return m?{m,img:hbwImg(text,b)}:null; }).filter(Boolean); }

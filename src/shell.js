@@ -75,7 +75,7 @@ function shell(){
  Store.on((c,origin)=>{ counts(); if(origin==='remote'){ if(c==='settings'){ const p=(Store.docs.settings||{}).plane; if(p&&p!==curPlane) applyPlane(p,false); if(route==='mesa') refreshView('settings'); } else refreshView(c); } });
 }
 function counts(){
- const n={personajes:Store.list('characters').length,pnj:Store.list('npcs').length,mapas:Store.list('maps').length,biblioteca:Store.list('manuals').length,bestiario:allMonsters().length+MONSTER_CAT.length,hechizos:SPELLS.length+SPELL_CAT.length,especies:SPECIES.length+SPECIES_CAT.length,dotes:allFeats().length,combate:(Store.docs.combat&&Store.docs.combat.list||[]).length||''};
+ const n={personajes:Store.list('characters').length,pnj:Store.list('npcs').length,mapas:Store.list('maps').length,biblioteca:Store.list('manuals').length,bestiario:allMonsters().length+MONSTER_CAT.length,hechizos:SPELLS.length+SPELL_CAT.length,especies:SPECIES.length+SPECIES_CAT.length,dotes:allFeats().length,taller:Store.list('brews').length||'',combate:(Store.docs.combat&&Store.docs.combat.list||[]).length||''};
  $$('[data-cnt]').forEach(el=>el.textContent=n[el.dataset.cnt]??'');
 }
 function refreshView(c){ if(viewDeps.includes(c)&&!(document.activeElement&&$('#view').contains(document.activeElement)&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))) render(true); }
