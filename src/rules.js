@@ -303,7 +303,7 @@ function suggestBgAsi(cls,bg,c){ const b=bg==='Personalizado'?{ab:(c&&c.cbAb)||[
 /* ===== Cálculo completo de la ficha ===== */
 function charRules(c){
  const L=clamp(Number(c.level)||1,1,20), pb=profBonus(L), cl=classByName(c.cls), cr=CLASS_RULES[c.cls]||(typeof hbClassRule==='function'&&hbClassRule(c.cls))||{};
- const sp=speciesRule(c.species), bg=c.bg==='Personalizado'?{name:'Personalizado',custom:1,ab:(c.cbAb||[]).slice(0,3),feat:c.feat||'',sk:(c.cbSk||[]).slice(0,2),tool:c.cbTool||'A elección'}:BACKGROUNDS[c.bg];
+ const sp=speciesRule(c.species), bg=c.bg==='Personalizado'?{name:'Personalizado',custom:1,ab:(c.cbAb||[]).slice(0,3),feat:c.feat||'',sk:(c.cbSk||[]).slice(0,2),tool:c.cbTool||'A elección'}:bgWith(BACKGROUNDS[c.bg],c);
  const R={L,pb,cl,cr,sp,bg,notes:[]};
  /* características */
  const base=c.base||{}, bgA=c.bgAsi||{}, imp=c.asi||{};
@@ -316,7 +316,7 @@ function charRules(c){
  R.choice=cr.choice&&L>=cr.choice.lvl?cr.choice:null; const opt=R.choice&&!R.choice.free?c.clsOpt:null;
  R.styleOn=cr.style&&L>=cr.style; R.style=R.styleOn?c.style:'';
  /* dotes */
- R.feats=[]; if(bg&&bg.custom){ if(c.feat) R.feats.push({name:c.feat,from:'Trasfondo personalizado'}); } else if(c.feat&&(!bg||c.feat!==bg.feat)) R.feats.push({name:c.feat,from:bg?'Dote de origen elegida (en lugar de '+bg.feat+')':'Dote de origen'}); else if(bg) R.feats.push({name:bg.feat,from:'Trasfondo ('+bg.name+')'}); if(sp&&sp.feat2&&c.feat2) R.feats.push({name:c.feat2,from:'Versátil (Humano)'}); for(const lv of asiLevels(cl)) if(lv<=L&&c.gfeats&&c.gfeats[lv]) R.feats.push({name:c.gfeats[lv],from:lv===19?'Don épico (nivel 19)':'Nivel '+lv});
+ R.feats=[]; if(bg&&bg.custom){ if(c.feat) R.feats.push({name:c.feat,from:'Trasfondo personalizado'}); } else if(c.feat&&(!bg||c.feat!==bg.feat)) R.feats.push({name:c.feat,from:bg&&bg.feat?'Dote de origen elegida (en lugar de '+bg.feat+')':bg?'Trasfondo ('+bg.name+')':'Dote de origen'}); else if(bg&&bg.feat) R.feats.push({name:bg.feat,from:'Trasfondo ('+bg.name+')'}); if(sp&&sp.feat2&&c.feat2) R.feats.push({name:c.feat2,from:'Versátil (Humano)'}); for(const lv of asiLevels(cl)) if(lv<=L&&c.gfeats&&c.gfeats[lv]) R.feats.push({name:c.gfeats[lv],from:lv===19?'Don épico (nivel 19)':'Nivel '+lv});
  const hasFeat=n=>R.feats.some(f=>f.name.startsWith(n));
  /* entrenamiento */
  let wpn=cr.wpn||'simple', arm=cr.arm||''; if(opt==='Protector'){ wpn=wpn==='simple'?'simple+m':wpn; arm+='h'; } if(opt==='Guardián'){ wpn=wpn==='simple'?'simple+m':wpn; arm+='m'; }

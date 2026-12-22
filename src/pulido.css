@@ -131,3 +131,17 @@
 .mc-cd b{font-variant-numeric:tabular-nums}
 .mc-hide{display:none!important}
 @media (max-width:640px){ .mc-abs,.mc-sits{grid-template-columns:minmax(0,1fr)} .mc-pj{flex:1 1 100%} }
+
+/* Selector de trasfondos: filtro y filas de 5e */
+.bgf{gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.bgf .chip{min-height:34px}
+.bgh{font:600 1.05rem Spectral,serif;margin:14px 0 8px;padding-bottom:4px;border-bottom:var(--regla-roja)}
+.bgn{margin:0 0 4px;font-size:.88rem}
+.bgb{font-variant-caps:small-caps;letter-spacing:.03em;color:var(--tinta-suave);margin:14px 0 2px}
+.bgr{display:block;width:100%;text-align:left;font:inherit;color:var(--tinta);background:none;border:0;border-top:1px solid var(--line2);border-radius:0;padding:8px 6px;cursor:pointer}
+.bgr span{display:block}
+.bgr-h b{font:600 1rem Spectral,serif}
+.bgr-h small,.bgr-s{color:var(--tinta-suave);font-size:.84rem}
+.bgr-d{font-size:.92rem;line-height:1.35}
+.bgr:hover,.bgr:focus-visible,.bgr.on{background:var(--papel-oscuro)}
+.bgr.on{box-shadow:none;border-left:3px solid var(--rojo)}

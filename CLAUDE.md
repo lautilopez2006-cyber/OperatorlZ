@@ -30,6 +30,7 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 | `players.js` | Campañas, sección de jugadores, `charMenu`, subir de nivel (`levelUp`), `SKILLS`, `COINS` |
 | `campaign.js` | Material de campaña (`CampShare`): PNJ, mapas, PDF, archivos, enlaces y notas que el DM comparte y decide si los jugadores ven |
 | `rules.js`, `autospells.js`, `sheet.js`, `sheet-views.js` | Ficha de personaje: reglas (`charRules`, `applyDerived`), editor y las vistas **Editar / Jugar / Hoja**. `autospells.js` calcula los conjuros siempre preparados (`R.auto`) |
+| `backgrounds.js` | Trasfondos de 5e (2014 y expansiones) sumados a `BACKGROUNDS`: habilidades, herramientas, idiomas y rasgo de su libro; características y dote de origen a elección. Los que dejan elegir habilidades usan `pick` y guardan en `ch.bgSk` |
 | `fx.js` | Rueda de mando y daño arrastrando la barra de PG (los efectos visuales que tenía quedan apagados por `grimorio.js`) |
 | `ux.js` | Modos **DM / Jugador** (`getMode()`), menú, cuenta y ajustes |
 | `grimorio.js`, `grimorio.css` | Diseño "Grimorio de papel": apaga los efectos, pone el logo y los destacados de turno y 0 PG; estilos finales de todas las secciones |

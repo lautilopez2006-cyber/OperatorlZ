@@ -33,18 +33,27 @@ function bindOther(selEl,title,label){ let prev=selEl.value; selEl.addEventListe
 /* Tarjeta con todo lo que da un trasfondo */
 function bgCard(n,on){ const b=BACKGROUNDS[n]; if(!b) return '';
  return `<button type="button" class="bgc ${on?'on':''}" data-bg="${esc(n)}"><b class="bgc-n">${esc(n)}</b><span class="bgc-d">${esc(b.desc||'')}</span>
-  <span class="bgc-r"><i>Características</i> ${b.ab.map(k=>AB_NAME[k]).join(', ')} <small class="muted">(+2 y +1, o +1 a las tres)</small></span>
-  <span class="bgc-r"><i>Dote de origen</i> ${esc(b.feat)}<small class="muted"> · ${esc(featDesc(b.feat))}</small></span>
-  <span class="bgc-r"><i>Habilidades</i> ${b.sk.map(k=>SK_NAME[k]).join(', ')}</span>
-  <span class="bgc-r"><i>Herramienta</i> ${esc(b.tool)}</span>
+  <span class="bgc-r"><i>Características</i> ${b.old?'Las que quieras':b.ab.map(k=>AB_NAME[k]).join(', ')} <small class="muted">(+2 y +1, o +1 a las tres)</small></span>
+  <span class="bgc-r"><i>Dote de origen</i> ${b.feat?`${esc(b.feat)}<small class="muted"> · ${esc(featDesc(b.feat))}</small>`:'La que quieras'}</span>
+  <span class="bgc-r"><i>Habilidades</i> ${bgSkText(b)}</span>
+  <span class="bgc-r"><i>Herramienta</i> ${esc(b.tool)}</span>${b.langs?`
+  <span class="bgc-r"><i>Idiomas</i> ${esc(b.langs)}</span>`:''}${b.trait?`
+  <span class="bgc-r"><i>Rasgo</i> ${esc(b.trait[0])}<small class="muted"> · ${esc(b.trait[1])}</small></span>`:''}
   <span class="bgc-r"><i>Equipo</i> ${esc(b.equip||'')} <small class="muted">(o 50 po)</small></span></button>`; }
+/* Fila corta para los de 5e: son muchos, el detalle completo se ve en Editar al elegirlo */
+function bgRow(n,on){ const b=BACKGROUNDS[n]; return `<button type="button" class="bgr ${on?'on':''}" data-bg="${esc(n)}"><span class="bgr-h"><b>${esc(n)}</b> <small>${esc(b.en)}</small></span><span class="bgr-d">${esc(b.desc)}</span><span class="bgr-s">${bgSkText(b)}${b.tool!=='Ninguna'?' · '+esc(b.tool):''}</span></button>`; }
 function bgPicker(cur,onPick,opts={}){
  const md=modal({title:opts.title||'Elegí el trasfondo',wide:true,body:`<p class="muted" style="margin:0 0 10px">El trasfondo es lo que hacía tu personaje antes de ser aventurero. Te da mejoras de características, una dote de origen, dos habilidades, una herramienta y equipo.</p>
-  <input class="inp" id="bgQ" placeholder="Buscar trasfondo, habilidad o dote…" style="margin-bottom:10px"><div class="bgcs" id="bgL"></div>
+  <input class="inp" id="bgQ" placeholder="Buscar trasfondo, habilidad o dote…" style="margin-bottom:8px"><div class="row bgf" id="bgF">${[['','Todos'],['24','Manual 2024'],['5e','5e y expansiones']].map(([k,t])=>`<button type="button" class="chip ${k?'':'on'}" data-bgf="${k}">${t}</button>`).join('')}</div><div id="bgL"></div>
   <button type="button" class="bgc ${cur==='Personalizado'?'on':''}" data-bg="Personalizado" style="margin-top:10px"><b class="bgc-n">Personalizado</b><span class="bgc-d">Lo armás vos: elegís tres características, una dote de origen, dos habilidades y una herramienta. Ideal para trasfondos de otros libros o de tu campaña.</span></button>`,
   foot:`${opts.back?`<button class="btn" data-b>${I.back} Volver</button>`:''}<span style="flex:1"></span>${opts.skip?`<button class="btn ghost" data-k>Elegirlo más tarde</button>`:''}`});
- const draw=q=>{ q=norm(q||''); $('#bgL',md.el).innerHTML=Object.keys(BACKGROUNDS).filter(n=>{ if(!q) return true; const b=BACKGROUNDS[n]; return norm([n,b.feat,b.tool,b.desc,...b.sk.map(k=>SK_NAME[k]),...b.ab.map(k=>AB_NAME[k])].join(' ')).includes(q); }).map(n=>bgCard(n,n===cur)).join('')||'<p class="muted">Ningún trasfondo coincide.</p>'; };
- draw(''); $('#bgQ',md.el).oninput=e=>draw(e.target.value);
+ let fil='';
+ const draw=()=>{ const q=norm($('#bgQ',md.el).value||''), hit=Object.keys(BACKGROUNDS).filter(n=>{ const b=BACKGROUNDS[n]; if(fil&&(fil==='5e')!==!!b.old) return false; return !q||norm([n,b.en,b.feat,b.tool,b.desc,b.book?BOOKS[b.book]:'',...b.sk.map(k=>SK_NAME[k]),...(b.pick?b.pick.from.map(k=>SK_NAME[k]):[]),...(b.old?[]:b.ab.map(k=>AB_NAME[k]))].join(' ')).includes(q); });
+  const nu=hit.filter(n=>!BACKGROUNDS[n].old), old=hit.filter(n=>BACKGROUNDS[n].old), books=[...new Set(old.map(n=>BACKGROUNDS[n].book))].sort((x,y)=>(y==='PHB14')-(x==='PHB14'));
+  $('#bgL',md.el).innerHTML=((nu.length?`<h4 class="bgh">Manual del jugador (2024)</h4><div class="bgcs">${nu.map(n=>bgCard(n,n===cur)).join('')}</div>`:'')
+   +(old.length?`<h4 class="bgh">5e y expansiones</h4><p class="muted bgn">Dan sus habilidades, herramientas, idiomas y rasgo de siempre. Las mejoras de características y la dote de origen las elegís vos.</p>`+books.map(b=>`<div class="bgb">${esc(BOOKS[b]||b)}</div>${old.filter(n=>BACKGROUNDS[n].book===b).map(n=>bgRow(n,n===cur)).join('')}`).join(''):''))||'<p class="muted">Ningún trasfondo coincide.</p>'; };
+ draw(); $('#bgQ',md.el).oninput=draw;
+ $('#bgF',md.el).onclick=e=>{ const b=e.target.closest('[data-bgf]'); if(!b) return; fil=b.dataset.bgf; $$('[data-bgf]',md.el).forEach(x=>x.classList.toggle('on',x===b)); draw(); };
  md.el.addEventListener('click',e=>{ const b=e.target.closest('[data-bg]'); if(b){ md.close(); onPick(b.dataset.bg); return; }
   if(e.target.closest('[data-k]')){ md.close(); onPick(''); } if(e.target.closest('[data-b]')){ md.close(); opts.back(); } });
  return md; }
@@ -198,14 +207,15 @@ vFicha=function(v){
      <div class="pick"><div class="pick-h"><b>Tres características</b> <span class="${(ch.cbAb||[]).length<3?'need':'muted'}">${(ch.cbAb||[]).length}/3</span></div><div class="row" style="gap:6px">${AB_KEYS.map(k=>`<button class="chip ${(ch.cbAb||[]).includes(k)?'on':''}" data-cb="cbAb" data-k="${k}" data-max="3">${AB_NAME[k]}</button>`).join('')}</div></div>
      <div class="pick"><div class="pick-h"><b>Dos habilidades</b> <span class="${(ch.cbSk||[]).length<2?'need':'muted'}">${(ch.cbSk||[]).length}/2</span></div><div class="row" style="gap:6px">${ALL_SK.map(k=>`<button class="chip ${(ch.cbSk||[]).includes(k)?'on':''}" data-cb="cbSk" data-k="${k}" data-max="2">${SK_NAME[k]}</button>`).join('')}</div></div>
      <input class="inp" data-t="cbTool" value="${esc(ch.cbTool||'')}" placeholder="Herramienta (por ejemplo, Herramientas de carpintero)"></div>`:''}
-   <label class="f"><span>Dote de origen</span><select class="sel ${bg&&bg.custom&&!ch.feat?'needsel':''}" data-f="feat">${opt('',bg&&!bg.custom?bg.feat+' (del trasfondo)':'Elegí…',ch.feat===(bg&&bg.feat)?'':ch.feat)}${ORIGIN_FEATS.filter(f=>!bg||bg.custom||f!==bg.feat).map(o=>opt(o,o,ch.feat)).join('')}</select><small class="muted">${esc(featDesc(ch.feat||(bg&&bg.feat)))}</small></label>
+   ${bg&&bg.pick?(()=>{ const f=bg.pick.from, on=(ch.bgSk||[]).filter(k=>f.includes(k)); return `<div class="f wide cbg"><span>Habilidades del trasfondo</span><div class="pick"><div class="pick-h"><b>Elegí ${bg.pick.n}</b> <span class="${on.length<bg.pick.n?'need':'muted'}">${on.length}/${bg.pick.n}</span></div><div class="row" style="gap:6px">${f.map(k=>`<button class="chip ${on.includes(k)?'on':''}" data-cb="bgSk" data-k="${k}" data-max="${bg.pick.n}">${SK_NAME[k]}</button>`).join('')}</div></div></div>`; })():''}
+   <label class="f"><span>Dote de origen</span><select class="sel ${bg&&(bg.custom||bg.old)&&!ch.feat?'needsel':''}" data-f="feat">${opt('',bg&&bg.feat&&!bg.custom?bg.feat+' (del trasfondo)':'Elegí…',ch.feat===(bg&&bg.feat)?'':ch.feat)}${ORIGIN_FEATS.filter(f=>!bg||bg.custom||f!==bg.feat).map(o=>opt(o,o,ch.feat)).join('')}</select><small class="muted">${esc(featDesc(ch.feat||(bg&&bg.feat)))}</small></label>
    ${sp&&sp.feat2?`<label class="f"><span>Dote extra (Humano: Versátil)</span><select class="sel ${ch.feat2?'':'needsel'}" data-f="feat2">${opt('','Elegí…',ch.feat2)}${ORIGIN_FEATS.map(o=>opt(o,o,ch.feat2)).join('')}</select></label>`:''}
    ${asiLevels(cl).filter(lv=>lv<=R.L).map(lv=>{ const v=(ch.gfeats||{})[lv]||''; const pool=[...new Map(allFeats().filter(f=>f.cat==='general'||(lv===19&&f.cat==='epico')).map(f=>[f.name,f])).values()].sort((a,b)=>a.name.localeCompare(b.name,'es')); return `<label class="f"><span>${lv===19?'Nivel 19: don épico o mejora':'Nivel '+lv+': mejora o dote general'}</span><select class="sel" data-gf="${lv}">${opt('','Mejora de característica (usá la columna Mejoras)',v)}${lv===19?`<optgroup label="Dones épicos">${pool.filter(f=>f.cat==='epico').map(f=>opt(f.name,f.name,v)).join('')}</optgroup>`:''}<optgroup label="Dotes generales">${pool.filter(f=>f.cat==='general').map(f=>opt(f.name,f.name+(f.pre?' · '+f.pre.slice(0,40):''),v)).join('')}</optgroup></select>${v?`<small class="muted">${esc(featDesc(v).slice(0,300))}</small>`:''}</label>`; }).join('')}
   </div>
  </section>
 
  <section class="panel" id="s-ab"><div class="phead"><h3 class="h3">Características y tiradas de salvación</h3>${ed?`<button class="btn sm ghost" id="abStd" title="15, 14, 13, 12, 10, 8 ordenados para tu clase">Arreglo estándar sugerido</button>`:''}</div>
-  ${bg&&!bgOk?`<p class="need" style="margin:0 0 8px">Repartí el bono del trasfondo: +2 a una y +1 a otra, o +1 a las tres (${bg.ab.map(k=>AB_SHORT[k]).join(', ')}).</p>`:''}
+  ${bg&&!bgOk?`<p class="need" style="margin:0 0 8px">Repartí el bono del trasfondo: +2 a una y +1 a otra, o +1 a las tres (${bg.old?'las que quieras':bg.ab.map(k=>AB_SHORT[k]).join(', ')}).</p>`:''}
   <div class="tblw"><table class="abt"><thead><tr><th><span class="hl">Característica</span><span class="hs"></span></th><th><span class="hl">Número base</span><span class="hs">Base</span></th><th><span class="hl">Trasfondo</span><span class="hs">Trasf.</span></th>${showImp?'<th><span class="hl">Mejoras</span><span class="hs">Mej.</span></th>':''}<th><span class="hl">Total</span><span class="hs">Total</span></th><th><span class="hl">Salvación</span><span class="hs">Salv.</span></th><th><span class="hl">Modificador</span><span class="hs">Mod.</span></th></tr></thead><tbody>
   ${AB_KEYS.map(k=>{ const a=R.ab[k], s=R.saves[k]; return `<tr><th><span class="abn">${AB_NAME[k]} </span><small class="muted">${AB_SHORT[k]}</small></th><td><input class="inp mono" type="number" min="1" max="30" data-base="${k}" value="${a.base}"></td>
    <td>${bgAb.includes(k)?`<select class="sel mono" data-bga="${k}">${[0,1,2].map(n=>opt(n,n?'+'+n:'—',a.bg)).join('')}</select>`:'<span class="muted">—</span>'}</td>
@@ -257,7 +267,7 @@ vFicha=function(v){
     <div class="tr"><b>Armas</b> <small class="src">Clase${ch.clsOpt&&/Protector|Guardián/.test(ch.clsOpt)?' + '+esc(R.choice.name)+' ('+esc(ch.clsOpt)+')':''}</small><div>${esc(R.wpnText||'—')}</div></div>
     <div class="tr"><b>Armaduras</b> <small class="src">Clase</small><div>${esc(R.armText)}</div></div>
     ${bg?`<div class="tr"><b>Herramientas</b> <small class="src">Trasfondo (${esc(bg.name)})</small><div>${esc(bg.tool)}</div></div>`:''}
-    <label class="f" style="margin-top:6px"><span>Idiomas <small class="muted">Común + 2 a elección${cr.langs?' + '+cr.langs+' (clase)':''}</small></span><input class="inp" data-t="langs" value="${esc(ch.langs||'')}" placeholder="Común, Élfico, Silvano${cr.langs?', '+cr.langs:''}"></label>
+    <label class="f" style="margin-top:6px"><span>Idiomas <small class="muted">Común + 2 a elección${cr.langs?' + '+cr.langs+' (clase)':''}${bg&&bg.langs?' · tu trasfondo da: '+esc(bg.langs):''}</small></span><input class="inp" data-t="langs" value="${esc(ch.langs||'')}" placeholder="Común, Élfico, Silvano${cr.langs?', '+cr.langs:''}"></label>
    </div>
    <div class="trbox"><div class="eyebrow">Dotes</div>${featsList||'<p class="muted">Sin dotes todavía.</p>'}</div>
   </div>
@@ -316,7 +326,7 @@ vFicha=function(v){
     if(f==='species'){ ch.lineage=''; ch.spSk=[]; ch.ctype=''; ch.size=o.size&&!o.size.includes(' o ')?o.size:''; }
     rr(); }); return; }
   if(d.f){ const f=d.f, old=ch[f]; ch[f]=t.value;
-   if(f==='bg'){ ch.bgAsi=suggestBgAsi(ch.cls,t.value,ch); if(!ch.feat||ch.feat===(BACKGROUNDS[old]||{}).feat) ch.feat=''; }
+   if(f==='bg'){ ch.bgSk=[]; ch.bgAsi=suggestBgAsi(ch.cls,t.value,ch); if(!ch.feat||ch.feat===(BACKGROUNDS[old]||{}).feat) ch.feat=''; }
    if(f==='feat'&&!t.value) ch.feat='';
    if(f==='cls'){ ch.clsOpt=''; ch.style=''; ch.sub=''; ch.clsSk=[]; const b=JSON.stringify(ch.base||{}); if(b===JSON.stringify(suggestAbilities(old))||AB_KEYS.every(k=>Number((ch.base||{})[k]||10)===10)){ ch.base=suggestAbilities(t.value); if(ch.bg) ch.bgAsi=suggestBgAsi(t.value,ch.bg); toast('Reordené las características para '+t.value+'.'); } }
    if(f==='species'){ ch.lineage=''; ch.size=''; ch.spSk=[]; ch.ctype=''; const sp2=speciesRule(t.value); if(sp2&&sp2.size&&!sp2.size.includes(' o ')) ch.size=sp2.size; }
@@ -343,7 +353,7 @@ vFicha=function(v){
   else if(t.id==='abStd'){ ch.base=suggestAbilities(ch.cls); if(ch.bg) ch.bgAsi=suggestBgAsi(ch.cls,ch.bg); rr(); toast('Características ordenadas para '+(ch.cls||'tu clase')+'.'); }
   else if(d.pickspell){ spellPicker(ch,R,d.pickspell,rr); }
   else if(d.spdel){ ch[d.spdel]=(ch[d.spdel]||[]).filter(n=>n!==d.n); rr(); }
-  else if(d.bgpick!==undefined){ bgPicker(ch.bg,n=>{ if(n===ch.bg) return; const old=ch.bg; ch.bg=n; ch.bgAsi=suggestBgAsi(ch.cls,n,ch); if(!ch.feat||ch.feat===(BACKGROUNDS[old]||{}).feat) ch.feat=''; rr(); toast(n?`Trasfondo: ${n}.`:'Trasfondo quitado.'); }); }
+  else if(d.bgpick!==undefined){ bgPicker(ch.bg,n=>{ if(n===ch.bg) return; const old=ch.bg; ch.bg=n; ch.bgSk=[]; ch.bgAsi=suggestBgAsi(ch.cls,n,ch); if(!ch.feat||ch.feat===(BACKGROUNDS[old]||{}).feat) ch.feat=''; rr(); toast(n?`Trasfondo: ${n}.`:'Trasfondo quitado.'); }); }
   else if(d.hbedit){ const k=d.hbedit, f=k, cur=hbGet(k,ch[f],k==='sub'?ch.cls:k==='lineage'?ch.species:undefined); if(cur) hbEditor(k,cur,{},o=>{ if(o){ ch[f]=o.name; rr(); } }); }
   else if(d.cfadd!==undefined){ cfPicker(f=>{ ch.cfeats=[...(ch.cfeats||[]),f]; rr(); toast(`${f.name} agregado.`); }); }
   else if(d.cfdel!==undefined){ ch.cfeats=(ch.cfeats||[]).filter((x,i)=>i!==Number(d.cfdel)); rr(); }
