@@ -152,7 +152,7 @@ function vCombate(v){
  $('#cpcs').onclick=pcs; if($('#cpcs2')) $('#cpcs2').onclick=pcs;
  $('#cend').onclick=()=>confirmBox('¿Terminar el combate y vaciar la lista?',()=>{ Store.docs.combat={round:1,turn:0,active:false,list:[],log:[],hpMode:c.hpMode}; saveCombat(); render(true); },'Terminar');
  $('#chp').onchange=e=>{c.hpMode=e.target.value;saveCombat()};
- $('#cclean').onclick=()=>{ const curId=cur?.id; c.list=c.list.filter(x=>x.hp>0||x.kind==='pj'); c.turn=Math.max(0,c.list.findIndex(x=>x.id===curId)); rer(); };
+ $('#cclean').onclick=()=>{ const curId=cur?.id; c.dead=[...(c.dead||[]),...c.list.filter(x=>x.hp<=0&&x.kind!=='pj'&&!x.ally).map(x=>({n:x.name,cr:x.cr}))]; c.list=c.list.filter(x=>x.hp>0||x.kind==='pj'); c.turn=Math.max(0,c.list.findIndex(x=>x.id===curId)); rer(); };
  const L=$('#clist');
  L.addEventListener('change',e=>{ const row=e.target.closest('[data-cid]'); if(!row) return; const x=c.list.find(k=>k.id===row.dataset.cid);
   if(e.target.name==='init'){ const curId=cur?.id; x.init=e.target.value===''?null:Number(e.target.value); sortInit(c); if(curId) c.turn=c.list.findIndex(k=>k.id===curId); rer(); } });
@@ -187,7 +187,7 @@ function cRow(x,isCur){
 function hpChange(id,a){
  const c=CS(), x=c.list.find(k=>k.id===id); const row=$(`[data-cid="${id}"]`); const n=Number($('[name=amt]',row).value)||0; if(!n) return;
  if(a==='dmg'){ let d=n; if(x.tmp){ const t=Math.min(x.tmp,d); x.tmp-=t; d-=t; } x.hp=Math.max(0,x.hp-d); clog(`${x.name} recibe ${n} de daño (${x.hp}/${x.max})`);
-  if(x.conc) toast(`${x.name}: salvación de Constitución CD ${Math.min(30,Math.max(10,Math.floor(n/2)))} para mantener la concentración.`,'');
+  cbConc(x,n);
   if(x.hp===0){ clog(`${x.name} cae a 0 PG`); if(x.kind!=='pj') toast(`${x.name} ha caído.`); } }
  else if(a==='heal'){ x.hp=Math.min(x.max,x.hp+n); if(x.ds) x.ds={s:0,f:0}; clog(`${x.name} recupera ${n} PG (${x.hp}/${x.max})`); }
  else { x.tmp=Math.max(x.tmp||0,n); clog(`${x.name} gana ${n} PG temporales`); }
