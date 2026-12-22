@@ -14,15 +14,16 @@ const CampShare={
  save(){ debounce('citems',()=>lsSet('oz:citems',this.data),300); },
  list(camp){ return Object.values(this.data[camp]||{}).sort((a,b)=>(b.created||0)-(a.created||0)); },
  /* filas que llegan del servidor */
- apply(rows,full){ let ch=false; if(full&&Object.keys(this.data).length){ this.data={}; ch=true; }
+ recent:{}, /* lo que se acaba de agregar: una recarga completa que ya venía en camino no tiene que borrarlo */
+ apply(rows,full){ let ch=false; if(full&&Object.keys(this.data).length){ this.data={}; ch=true; for(const [id,[camp,it,t]] of Object.entries(this.recent)) if(Date.now()-t<15000) (this.data[camp]=this.data[camp]||{})[id]=it; else delete this.recent[id]; }
   for(const r of rows){ const m=this.data[r.camp]=this.data[r.camp]||{};
    if(r.del){ if(m[r.id]){ delete m[r.id]; ch=true; } continue; }
    m[r.id]=Object.assign({},r.data,{vis:r.vis,updated:r.updated}); ch=true; }
   if(ch) this.save(); return ch; },
  err(e){ toast(e.status===404&&/desconocida|No existe/.test(e.message)?'Tu servidor todavía no tiene esta función: falta publicar la versión nueva.':e.message,'bad'); },
- async put(camp,it){ it.updated=Date.now(); (this.data[camp]=this.data[camp]||{})[it.id]=it; this.save(); Store.emit('citems','local');
-  try{ const r=await api('/camp/item',{body:{id:camp,item:it}}); it.updated=r.updated; this.save(); return true; }catch(e){ this.err(e); return false; } },
- async del(camp,id){ const m=this.data[camp]||{}, it=m[id]; delete m[id]; this.save(); Store.emit('citems','local');
+ async put(camp,it){ it.updated=Date.now(); this.recent[it.id]=[camp,it,Date.now()]; (this.data[camp]=this.data[camp]||{})[it.id]=it; this.save(); Store.emit('citems','local');
+  try{ const r=await api('/camp/item',{body:{id:camp,item:it}}); it.updated=r.updated; this.save(); return true; }catch(e){ delete this.recent[it.id]; this.err(e); return false; } },
+ async del(camp,id){ delete this.recent[id]; const m=this.data[camp]||{}, it=m[id]; delete m[id]; this.save(); Store.emit('citems','local');
   try{ await api('/camp/item',{body:{id:camp,item:{id,del:1}}}); if(it&&it.blob&&it.blob.startsWith('cf:')) api('/blob?k='+encodeURIComponent(it.blob),{method:'DELETE'}).catch(()=>{}); }catch(e){ this.err(e); } },
  /* sube un archivo al espacio del DM y lo agrega como elemento */
  async addBlob(camp,blob,o){ const id='ci'+uid(), key='cf:'+id;

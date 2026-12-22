@@ -1,5 +1,6 @@
 # Licencias de lo que usa el Taller
 - **taller.min.js** junta CodeMirror 6 (MIT, © Marijn Haverbeke y colaboradores), marked (MIT, © MarkedJS y Christopher Jeffrey), marked-hbfm y sus extensiones (MIT, © Homebrewery / NaturalCrit y David Bolack) y lodash (MIT, © OpenJS Foundation). La sintaxis y las funciones del Taller están basadas en **The Homebrewery** (MIT, © 2016 Scott Tolksdorf, https://github.com/naturalcrit/homebrewery).
+- Para la sección Notas, **taller.min.js** suma DOMPurify (Apache 2.0 o MPL 2.0, © Cure53), js-yaml (MIT, © Vitaly Puzrin) y fflate (MIT, © Arjun Barrett). **../notas/mermaid.min.js** es Mermaid (MIT, © Knut Sveidqvist).
 - **diceFont.woff2**: SIL OFL 1.1, © Franco Ponticelli.
 - **gameIcons.woff**: iconos de https://game-icons.net, CC BY 3.0.
 - **fa-*.woff2**: Font Awesome Free, SIL OFL 1.1 (fuentes) y CC BY 4.0 (iconos).

@@ -9,8 +9,18 @@ const fm=n=>(n>=0?'+':'−')+Math.abs(n);
 const clone=o=>JSON.parse(JSON.stringify(o));
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const norm=s=>{s=String(s);let o='';for(let i=0;i<s.length;i++){const c=s[i];const d=c.normalize('NFD')[0].toLowerCase();o+=d[0]||c;}return o;};
-const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
-const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+/* Colecciones grandes (las notas): cada elemento por separado en IndexedDB, porque localStorage tiene un límite de unos 5 MB. Se cargan antes de arrancar (init.js) */
+const BigDB={ data:{}, seen:{}, p:null,
+ db(){ return this.p||(this.p=new Promise((ok,no)=>{ const r=indexedDB.open('operatorlz-datos',1); r.onupgradeneeded=()=>r.result.createObjectStore('notes'); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error); }).catch(e=>{ this.p=null; throw e; })); },
+ async load(c){ try{ const d=await Promise.race([this.db(),new Promise((_,no)=>setTimeout(()=>no(new Error('demora')),5000))]); const l=await new Promise((ok,no)=>{ const q=d.transaction(c).objectStore(c).getAll(); q.onsuccess=()=>ok(q.result); q.onerror=()=>no(q.error); }); const o={}, s=this.seen[c]=new Map(); for(const x of l){ o[x.id]=x; s.set(x.id,x.updated||0); } this.data[c]=o; }catch(e){ console.warn('No pude abrir las notas guardadas',e); }
+  /* lo último que se escribió antes de cerrar la página */
+  try{ const pd=JSON.parse(localStorage.getItem('oz:nt:pend')||'{}'), o=this.data[c]||(this.data[c]={}); for(const [id,x] of Object.entries(pd)) if(!o[id]||(o[id].updated||0)<(x.updated||0)) o[id]=x; if(Object.keys(pd).length) this.save(c,o); }catch(e){} },
+ async save(c,o){ this.data[c]=o; const s=this.seen[c]||(this.seen[c]=new Map()), all=!Object.keys(o).length, put=[], del=[]; for(const id in o) if(s.get(id)!==(o[id].updated||0)) put.push([id,o[id].updated||0]); for(const id of s.keys()) if(!(id in o)) del.push(id); if(!put.length&&!del.length&&!all) return;
+  try{ const d=await this.db(); await new Promise((ok,no)=>{ const t=d.transaction(c,'readwrite'), st=t.objectStore(c); if(all) st.clear(); for(const [id] of put) if(o[id]) st.put(o[id],id); for(const id of del) st.delete(id); t.oncomplete=ok; t.onerror=t.onabort=()=>no(t.error); }); for(const [id,u] of put) s.set(id,u); for(const id of del) s.delete(id);
+   const pd=JSON.parse(localStorage.getItem('oz:nt:pend')||'{}'); let ch=all; for(const id of Object.keys(pd)) if(all||!o[id]||s.get(id)>=(pd[id].updated||0)){ delete pd[id]; ch=true; } if(ch) localStorage.setItem('oz:nt:pend',JSON.stringify(pd)); }
+  catch(e){ console.error(e); debounce('bigerr',()=>toast('No pude guardar las notas en este navegador: '+(e&&e.name==='QuotaExceededError'?'no queda espacio.':(e&&e.message||'')),'bad'),800); } } };
+const lsGet=(k,d)=>{if(k==='oz:notes')return BigDB.data.notes||d;try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
+const lsSet=(k,v)=>{if(k==='oz:notes')return BigDB.save('notes',v);try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const debounceMap=new Map();
 const debounce=(key,fn,ms)=>{clearTimeout(debounceMap.get(key));debounceMap.set(key,setTimeout(()=>{debounceMap.delete(key);fn()},ms))};
 const rnd=n=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return 1+(a[0]%n)};
@@ -78,7 +88,7 @@ const PLANES=[
 const planeById=id=>PLANES.find(p=>p.id===id)||PLANES[0];
 
 /* ===== Almacenamiento: db compartido en la nube con respaldo local ===== */
-const COLS=['monsters','characters','npcs','maps','manuals','feats','sessions','homebrew','brews'];
+const COLS=['monsters','characters','npcs','maps','manuals','feats','sessions','homebrew','brews','notes'];
 const Store={
  mode:'local',db:null,assets:null,downloads:null,data:{},docs:{},pending:new Set(),subs:new Set(),firstCloud:{},
  init(){
