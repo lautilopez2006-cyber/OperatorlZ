@@ -204,7 +204,7 @@ function vBiblioteca(v){
  fin.onchange=()=>{ if(fin.files.length) importFiles([...fin.files],ui); };
  drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')}; drop.ondragleave=()=>drop.classList.remove('over');
  drop.ondrop=e=>{ e.preventDefault(); drop.classList.remove('over'); if(e.dataTransfer.files.length) importFiles([...e.dataTransfer.files],ui); };
- let tok=0; const doSearch=async()=>{ const my=++tok; const r=$('#lres'); if(!r) return; if(LB.q.trim().length<2){ r.innerHTML=`<span class="muted" style="font-size:.9rem">${l.length?'Escribe al menos 2 letras. En los manuales en inglés también busca la traducción.':'Sube un manual para empezar a buscar.'}</span>`; return; }
+ let tok=0; const doSearch=async()=>{ const my=++tok; const r=$('#lres'); if(!r) return; if(LB.q.trim().length<2){ r.innerHTML=`<span class="muted" style="font-size:.9rem">${l.length?'Escribí al menos 2 letras. En los manuales en inglés también busca la traducción.':'Sube un manual para empezar a buscar.'}</span>`; return; }
   r.innerHTML='<span class="muted">Buscando…</span>'; const hits=await searchManuals(LB.q); if(my!==tok) return;
   r.innerHTML=hits.length?hits.map((h,i)=>`<div class="hit" data-h="${i}"><small>${esc(h.m.title)} · pág. ${h.p+1}</small><div style="font-size:.92rem">${hl(h.snip,h.term)}</div></div>`).join(''):'<span class="muted">Sin coincidencias.</span>';
   r.onclick=e=>{ const x=e.target.closest('[data-h]'); if(!x) return; const h=hits[+x.dataset.h]; LB.open=h.m.id; LB.page=h.p; LB.inq=h.term; LB.mode=null; render(); }; };
@@ -229,13 +229,13 @@ async function vReader(v,m){
   <div class="row" style="gap:6px;flex-wrap:nowrap"><input class="inp mono" id="rp" type="number" min="1" max="${m.pages}" value="${LB.page+1}" style="width:84px" aria-label="Ir a página"><span class="muted mono">/ ${m.pages}</span></div>
   ${LB.mode==='pdf'||LB.mode==='dual'?`<div class="row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm icon" id="zo" aria-label="Alejar">−</button><button class="btn sm icon" id="zi" aria-label="Acercar">+</button></div>`:''}</div>
   ${!hasPdf&&m.hasPdf===undefined?`<div class="ixnote" style="margin-bottom:14px">Este manual se subió con la versión anterior y no guardó el PDF original. Quítalo y vuelve a subirlo para verlo con sus imágenes.</div>`:''}
-  ${m.ocr&&m.ocr.done<m.ocr.total?`<div class="ixnote" style="margin-bottom:14px">Reconociendo texto con OCR: <span data-ocr="${m.id}">${ocrLabel(m)}</span>. Puedes leer el PDF mientras tanto; la búsqueda mejora a medida que avanza.</div>`:''}
+  ${m.ocr&&m.ocr.done<m.ocr.total?`<div class="ixnote" style="margin-bottom:14px">Reconociendo texto con OCR: <span data-ocr="${m.id}">${ocrLabel(m)}</span>. Podés leer el PDF mientras tanto; la búsqueda mejora a medida que avanza.</div>`:''}
   <div id="trstat" class="muted" style="font-size:.85rem;margin-bottom:8px"></div>
   <div class="reader"><nav class="toc" aria-label="Índice" id="rtoc"></nav><div id="rpages"></div></div>`;
  $('#rback').onclick=()=>{ LB.open=null; render(); };
  if(!content){ $('#rpages').innerHTML=`<div class="empty"><div class="h3">No está en este dispositivo.</div>Subí el archivo de nuevo.</div>`; return; }
  const toc=[]; content.pages.forEach((p,i)=>p.forEach(b=>{ if(b[0]==='h'&&toc.length<500) toc.push([i,b[1]]); }));
- $('#rtoc').innerHTML=toc.length?toc.map(t=>`<a href="#" data-p="${t[0]}">${esc(t[1].slice(0,70))}<span class="muted mono" style="font-size:.72rem"> ${t[0]+1}</span></a>`).join(''):'<span class="muted" style="font-size:.85rem">Sin índice detectado. Usa el número de página.</span>';
+ $('#rtoc').innerHTML=toc.length?toc.map(t=>`<a href="#" data-p="${t[0]}">${esc(t[1].slice(0,70))}<span class="muted mono" style="font-size:.72rem"> ${t[0]+1}</span></a>`).join(''):'<span class="muted" style="font-size:.85rem">Sin índice detectado. Usá el número de página.</span>';
  $$('[data-mode]',v).forEach(b=>b.onclick=()=>{ LB.mode=b.dataset.mode; render(true); });
  if(LB.mode==='pdf'||LB.mode==='dual') await pdfMode(m,content); else textMode(m,content);
  $('#rtoc').onclick=e=>{ const p=e.target.closest('[data-p]'); if(p){ e.preventDefault(); goPage(+p.dataset.p); } };

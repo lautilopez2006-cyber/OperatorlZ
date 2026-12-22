@@ -876,7 +876,7 @@ label.chip input[type=checkbox]{width:18px;height:18px}
 .pl-ab>b.roll.mono{display:inline-block;padding:4px 14px}
 .pl-atk b.roll{display:inline-block;padding:6px 4px}
 .pip{width:22px!important;height:22px!important;margin:3px}
-.dsb{width:28px!important;height:28px!important}
+.dsb{width:34px!important;height:34px!important}
 }
 .list>*{flex-shrink:0}
 .hb-note svg{width:14px;height:14px;vertical-align:-2px}

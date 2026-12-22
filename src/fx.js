@@ -62,7 +62,7 @@ const GL={gl:null,ok:false,run:false,t:0,last:0,prev:0,cur:null,tgt:null,wp:0,wp
   if(!this.ok||document.hidden){ this.run=false; return; }
   const dt=this.prev?now-this.prev:16; this.prev=now;
   if(FX.q==='auto'&&!FX.auto&&dt<400){ this.frames.push(dt); if(this.frames.length>=120){ const avg=this.frames.reduce((a,b)=>a+b,0)/120; this.frames=[];
-   if(avg>34){ if(++this.slow>=2){ FX.auto=true; fxApply(); fxLabel(); toast('Reduje los efectos para que todo vaya fluido. Puedes cambiarlo en "Efectos", abajo a la izquierda.'); } } else this.slow=0; } }
+   if(avg>34){ if(++this.slow>=2){ FX.auto=true; fxApply(); fxLabel(); toast('Reduje los efectos para que todo vaya fluido. Podés cambiarlo en "Efectos", abajo a la izquierda.'); } } else this.slow=0; } }
   const warping=this.wp>0; let moving=false;
   if(this.cur&&this.tgt) for(let i=0;i<this.cur.length;i++){ const d=this.tgt[i]-this.cur[i]; if(Math.abs(d)>.002){ this.cur[i]+=d*Math.min(1,dt/380); moving=true; } else this.cur[i]=this.tgt[i]; }
   if(warping){ const kk=(now-this.wpT0)/1400; this.wp=kk>=1?0:Math.max(.001,kk); }
@@ -80,7 +80,7 @@ const GL={gl:null,ok:false,run:false,t:0,last:0,prev:0,cur:null,tgt:null,wp:0,wp
 let probeBusy=false,probeSlow=0,probeAt=0;
 function fxProbe(){ if(GL.ok||FX.q!=='auto'||FX.auto||probeBusy||performance.now()-probeAt<8000) return; probeBusy=true; let n=0,sum=0,prev=0;
  const f=now=>{ if(prev&&now-prev<400){ sum+=now-prev; n++; } prev=now; if(n<90&&!document.hidden) requestAnimationFrame(f);
-  else { probeBusy=false; probeAt=performance.now(); if(n>=60&&sum/n>34){ if(++probeSlow>=2){ FX.auto=true; fxApply(); fxLabel(); toast('Reduje los efectos para que todo vaya fluido. Puedes cambiarlo en "Efectos", abajo a la izquierda.'); } } else probeSlow=0; } };
+  else { probeBusy=false; probeAt=performance.now(); if(n>=60&&sum/n>34){ if(++probeSlow>=2){ FX.auto=true; fxApply(); fxLabel(); toast('Reduje los efectos para que todo vaya fluido. Podés cambiarlo en "Efectos", abajo a la izquierda.'); } } else probeSlow=0; } };
  requestAnimationFrame(f); }
 Ambient.init=function(){ GL.init(); };
 Ambient.set=function(){ GL.setPlane(); };

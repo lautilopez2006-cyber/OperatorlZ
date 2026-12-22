@@ -175,7 +175,7 @@ function vMapas(v){
  v.className='view full';
  v.innerHTML=`<div class="mapwrap"><aside class="mapside" id="mside"></aside><div class="mapstage" id="stage"><canvas id="mcv" aria-label="Lienzo del mapa"></canvas><div class="crumbs" id="crumbs"></div>
   <div class="mapctl"><button class="btn icon" id="zin" title="Acercar" aria-label="Acercar">${I.plus}</button><button class="btn icon" id="zout" title="Alejar" aria-label="Alejar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 12h14"/></svg></button><button class="btn icon" id="zfit" title="Encuadrar" aria-label="Encuadrar">${I.eye}</button><button class="btn icon" id="tgrid" title="Cuadrícula" aria-label="Mostrar u ocultar cuadrícula">${I.grid}</button><button class="btn icon" id="treg" title="Regiones" aria-label="Mostrar u ocultar regiones">${I.layers}</button><button class="btn icon" id="mundo" title="Deshacer (Ctrl+Z)" aria-label="Deshacer">${I.undo}</button><button class="btn icon" id="mexp" title="Exportar PNG" aria-label="Exportar imagen">${I.down}</button></div>
-  <div class="mapinfo" id="minfo">Elige o crea un mapa</div><div id="mempty"></div></div></div>`;
+  <div class="mapinfo" id="minfo">Elegí o creá un mapa</div><div id="mempty"></div></div></div>`;
  const cv=$('#mcv'); Ed.cv=cv; Ed.ctx=cv.getContext('2d'); Ed.sel=null; Ed.ruler=null;
  const resize=()=>{ Ed.dpr=Math.min(devicePixelRatio||1,2); cv.width=cv.clientWidth*Ed.dpr; cv.height=cv.clientHeight*Ed.dpr; requestDraw(); };
  const ro=new ResizeObserver(resize); ro.observe($('#stage'));
@@ -237,7 +237,7 @@ function openMap(id,first){
 
  MS.open=m?m.id:null; Ed.map=m||null; Ed.undo=[]; Ed.sel=null; Ed.ruler=null; closePop();
  if(m){ MS.level=m.level; if(!m.r||m.r.length!==m.w*m.h) m.r='.'.repeat(m.w*m.h); m.regions=m.regions||[]; rebuildTerrain(); rebuildRegions(); setTimeout(fitView,first?30:0); info({x:-1,y:-1}); }
- const em=$('#mempty'); if(em) em.innerHTML=m?'':`<div style="position:absolute;inset:0;display:grid;place-items:center;padding:20px"><div class="empty" style="max-width:420px;background:var(--panel)"><div class="h3">${Store.list('maps').some(x=>x.level===MS.level)?'Elige un mapa de la lista':'Crea tu primer mapa '+LEVELS[MS.level].name.toLowerCase()}</div>${LEVELS[MS.level].desc}.<div style="margin-top:12px"><button class="btn pri" id="mnew2">${I.plus} Nuevo mapa ${LEVELS[MS.level].name.toLowerCase()}</button></div></div></div>`;
+ const em=$('#mempty'); if(em) em.innerHTML=m?'':`<div style="position:absolute;inset:0;display:grid;place-items:center;padding:20px"><div class="empty" style="max-width:420px;background:var(--panel)"><div class="h3">${Store.list('maps').some(x=>x.level===MS.level)?'Elegí un mapa de la lista':'Creá tu primer mapa '+LEVELS[MS.level].name.toLowerCase()}</div>${LEVELS[MS.level].desc}.<div style="margin-top:12px"><button class="btn pri" id="mnew2">${I.plus} Nuevo mapa ${LEVELS[MS.level].name.toLowerCase()}</button></div></div></div>`;
  $('#mnew2')?.addEventListener('click',()=>newMapDialog());
  crumbs(); sideRender(); requestDraw();
 }
@@ -258,8 +258,8 @@ function sideRender(){
   ${MS.tool==='region'?`<div><span class="eyebrow">Regiones y zonas</span><div style="display:flex;flex-direction:column;gap:5px;margin-top:6px">${m.regions.map((r,i)=>`<div class="sw ${MS.reg===i?'on':''}" data-reg="${i}" style="cursor:pointer"><i style="background:${r.color}"></i><input class="inp" data-rn="${i}" value="${esc(r.name)}" style="padding:3px 6px;font-size:.82rem" aria-label="Nombre de la región"><button class="btn ghost icon sm" data-rdel="${i}" aria-label="Eliminar región">${I.x}</button></div>`).join('')}
    <button class="sw ${MS.reg<0?'on':''}" data-reg="-1"><i style="background:transparent;border:1px dashed var(--line2)"></i><span>Borrar región</span></button><button class="btn sm" id="radd">${I.plus} Nueva región</button></div></div>`:''}
   ${MS.tool==='marcador'?`<div><span class="eyebrow">Tipo de lugar</span><div class="swatches" style="margin-top:6px">${MARK[m.level].map(([k,n])=>`<button class="sw ${MS.mk[m.level]===k?'on':''}" data-mk="${k}"><canvas width="32" height="32" data-ico="${k}" style="width:16px;height:16px"></canvas><span>${n}</span></button>`).join('')}</div><small class="muted" style="display:block;margin-top:6px">Clic en el mapa para colocar. Un lugar puede abrir un submapa.</small></div>`:''}
-  ${MS.tool==='regla'?`<small class="muted">Arrastra para medir. ${m.level==='minimo'?'En mapas mínimos cada diagonal cuenta como una casilla.':'Incluye días de viaje a ritmo normal (unos 38 km por día).'}</small>`:''}
-  ${MS.tool==='mover'?`<small class="muted">Arrastra para desplazarte. Clic en un lugar o texto para editarlo; Supr lo elimina. Rueda o pellizco para zoom.</small>`:''}
+  ${MS.tool==='regla'?`<small class="muted">Arrastrá para medir. ${m.level==='minimo'?'En mapas mínimos cada diagonal cuenta como una casilla.':'Incluye días de viaje a ritmo normal (unos 38 km por día).'}</small>`:''}
+  ${MS.tool==='mover'?`<small class="muted">Arrastrá para desplazarte. Clic en un lugar o texto para editarlo; Supr lo elimina. Rueda o pellizco para zoom.</small>`:''}
   <hr class="rule" style="margin:4px 0"><div style="display:flex;flex-direction:column;gap:8px"><span class="eyebrow">Este mapa</span>
    <input class="inp" id="mname" value="${esc(m.name)}" aria-label="Nombre del mapa">
    <div class="row" style="flex-wrap:nowrap;gap:6px"><small class="muted" style="white-space:nowrap">1 casilla =</small><input class="inp mono" id="mscale" type="number" step="0.1" min="0.1" value="${m.scale}" style="width:80px" aria-label="Escala"><select class="sel" id="munit" style="width:auto" aria-label="Unidad">${['m','km','mi','pies'].map(u=>`<option ${u===m.unit?'selected':''}>${u}</option>`).join('')}</select></div>
@@ -281,7 +281,7 @@ function sideRender(){
   if(t.closest('#radd')){ if(Ed.map.regions.length>=26) return toast('Máximo 26 regiones por mapa.'); const n=Ed.map.regions.length; Ed.map.regions.push({name:(Ed.map.level==='global'?'Reino ':Ed.map.level==='nacional'?'Comarca ':'Barrio ')+(n+1),color:REGION_COLORS[n%REGION_COLORS.length]}); MS.reg=n; saveMap(); sideRender(); return; }
   const mk=t.closest('[data-mk]'); if(mk){ MS.mk[Ed.map.level]=mk.dataset.mk; sideRender(); return; }
   if(t.closest('#mres')){ const w=clamp(+$('#mw').value||Ed.map.w,8,120), h=clamp(+$('#mh').value||Ed.map.h,8,120); resizeMap(w,h); return; }
-  if(t.closest('#mgen')){ confirmBox('¿Generar terreno nuevo? Reemplaza el terreno actual (puedes deshacer).',()=>{ pushUndo(); Ed.map.t=generateTerrain(Ed.map,(Math.random()*1e6)|0); rebuildTerrain(); saveMap(); requestDraw(); sideRender(); },'Generar'); return; }
+  if(t.closest('#mgen')){ confirmBox('¿Generar terreno nuevo? Reemplaza el terreno actual (podés deshacer).',()=>{ pushUndo(); Ed.map.t=generateTerrain(Ed.map,(Math.random()*1e6)|0); rebuildTerrain(); saveMap(); requestDraw(); sideRender(); },'Generar'); return; }
   if(t.closest('#mdel')){ confirmBox(`¿Eliminar el mapa "${Ed.map.name}"? Los submapas se conservan.`,()=>{ const id=Ed.map.id; Ed.map=null; Store.del('maps',id); openMap(null); }); return; }
  };
  const nm=$('#mname',s); if(nm) nm.oninput=e=>{ Ed.map.name=e.target.value||'Sin nombre'; saveMap(); crumbs(); };

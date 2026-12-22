@@ -90,7 +90,7 @@ function editMonster(m){
   foot:`<button class="btn" data-c>Cancelar</button><button class="btn pri" data-s>${I.save} Guardar</button>`});
  $('[data-c]',md.el).onclick=md.close;
  $('[data-cf]',md.el).onclick=()=>cfPicker(f=>{ const ta=$('[name="'+f.sec+'"]',md.el)||$('[name=traits]',md.el); ta.value=(ta.value.trim()?ta.value.replace(/\s+$/,'')+'\n':'')+f.name+(f.desc?': '+f.desc:''); ta.scrollIntoView({block:'center',behavior:'smooth'}); ta.classList.add('flash'); setTimeout(()=>ta.classList.remove('flash'),900); toast(`${f.name} agregado a ${CF_SEC[f.sec]||'Rasgos'}.`); });
- $('[data-s]',md.el).onclick=()=>{ const f=vals(md.el); if(!f.name.trim()){ $('#f-name',md.el).focus(); toast('Ponle un nombre a la criatura.','bad'); return; }
+ $('[data-s]',md.el).onclick=()=>{ const f=vals(md.el); if(!f.name.trim()){ $('#f-name',md.el).focus(); toast('Ponele un nombre a la criatura.','bad'); return; }
   for(const k of ['traits','actions','bonus','reactions','legendary']) f[k]=f[k].split('\n').map(s=>s.trim()).filter(Boolean);
   f.tags=f.tags.split(',').map(s=>s.trim()).filter(Boolean);
   Object.assign(m,f); Store.put('monsters',m); BS.sel=m.id; md.close(); toast(isNew?'Criatura creada.':'Cambios guardados.'); if(route==='bestiario') render(true); if(DR.stack.length) openEntry('monster',m.id,false); };
@@ -98,7 +98,9 @@ function editMonster(m){
 
 /* ===== COMBATE ===== */
 const CS=()=>{ if(!Store.docs.combat) Store.docs.combat={round:1,turn:0,active:false,list:[],log:[],hpMode:'avg'}; return Store.docs.combat; };
-const saveCombat=()=>{ Store.setDoc('combat',CS(),400); counts(); };
+/* Cada cambio del combate queda en una pila para poder deshacerlo */
+const CU={stack:[],last:null,mute:false};
+const saveCombat=()=>{ const s=JSON.stringify(Object.assign({},CS(),{updated:0})); if(!CU.mute&&CU.last&&CU.last!==s){ CU.stack.push(CU.last); if(CU.stack.length>40) CU.stack.shift(); } CU.last=s; Store.setDoc('combat',CS(),400); counts(); };
 const clog=t=>{ const c=CS(); c.log.unshift(`R${c.round} · ${t}`); c.log.length=Math.min(c.log.length,60); };
 function addMonstersToCombat(m,q){
  const c=CS(); const same=c.list.filter(x=>x.ref===m.id).length;
@@ -107,20 +109,21 @@ function addMonstersToCombat(m,q){
  clog(`Entra ${q} × ${m.name}`); saveCombat();
 }
 function addPCsToCombat(){ const c=CS(); let n=0; for(const p of Store.list('characters')){ if(c.list.find(x=>x.ref===p.id)) continue;
-  c.list.push({id:uid(),name:p.name||'PJ',kind:'pj',ref:p.id,init:null,dex:mod(p.dex),ac:Number(p.ac)||10,hp:p.hp??p.max??10,max:p.max||10,tmp:0,conds:[],conc:false,ds:{s:0,f:0},level:p.level||1}); n++; }
+  c.list.push({id:uid(),name:p.name||'PJ',kind:'pj',ref:p.id,init:null,dex:mod(p.dex),ac:Number(p.ac)||10,hp:p.hp===''||p.hp==null?p.max||10:p.hp,max:p.max||10,tmp:0,conds:[],conc:false,ds:{s:0,f:0},level:p.level||1}); n++; }
  if(n){ clog(`Se unen ${n} personajes`); saveCombat(); } return n; }
 function addNPCToCombat(n){ const t=n.template&&allMonsters().find(m=>m.id===n.template); const c=CS();
  c.list.push({id:uid(),name:n.name,kind:'pnj',ref:n.id,tpl:t?.id||null,init:null,dex:t?mod(t.dex):0,ac:t?Number(t.ac):10,hp:t?t.hp:10,max:t?t.hp:10,tmp:0,conds:[],conc:false,cr:t?.cr,ally:n.att==='aliado'});
  clog(`Entra ${n.name}`); saveCombat(); }
 function sortInit(c){ c.list.sort((a,b)=>(b.init??-99)-(a.init??-99)||(b.dex||0)-(a.dex||0)); }
 function vCombate(v){
+ if(!CU.last) CU.last=JSON.stringify(Object.assign({},CS(),{updated:0}));
  viewDeps=['combat','characters'];
  const c=CS(); const cur=c.active?c.list[c.turn]:null;
  const party=c.list.filter(x=>x.kind==='pj').map(x=>x.level||Store.get('characters',x.ref)?.level||1);
  const lv=party.length?party:Store.list('characters').map(p=>p.level||1);
  const budget=[0,1,2].map(i=>lv.reduce((s,l)=>s+XP_BUDGET[clamp(l,1,20)-1][i],0));
  const xp=c.list.filter(x=>(x.kind==='mon'||(x.kind==='pnj'&&!x.ally))&&x.cr).reduce((s,x)=>s+(CR_XP[x.cr]||0),0);
- const diff=!lv.length?'Agrega personajes para calcular':xp===0?'Sin enemigos':xp<=budget[0]?'Bajo':xp<=budget[1]?'Moderado':xp<=budget[2]?'Alto':'Supera el alto: muy peligroso';
+ const diff=!lv.length?'Agregá personajes para calcular':xp===0?'Sin enemigos':xp<=budget[0]?'Bajo':xp<=budget[1]?'Moderado':xp<=budget[2]?'Alto':'Supera el alto: muy peligroso';
  v.innerHTML=`
  <div class="cb-head">
   <h2 class="rnd-t">${c.active?`Ronda <span id="rnd">${c.round}</span>`:'Sin empezar'}<small>${cur?'Turno de '+esc(cur.name):c.list.length?c.list.length+' en la lista':'Lista vacía'}</small></h2>
@@ -192,7 +195,7 @@ function hpChange(id,a){
  saveCombat(); render(true); const r2=$(`[data-cid="${id}"]`); if(r2) r2.classList.add(a==='dmg'?'flash-dmg':'flash-heal');
 }
 function nextTurn(){
- const c=CS(); if(!c.list.length){ toast('Añade combatientes primero.'); return; }
+ const c=CS(); if(!c.list.length){ toast('Agregá combatientes primero.'); return; }
  if(!c.active){ if(c.list.some(x=>x.init==null)){ for(const x of c.list) if(x.init==null) x.init=(roll('1d20')?.total||10)+(x.dex||0); } sortInit(c); c.active=true; c.turn=0; c.round=1; clog('¡Comienza el combate!'); }
  else { const x=c.list[c.turn]; if(x){ x.conds=(x.conds||[]).filter(k=>{ if(k.r){ k.r--; if(k.r<=0){ clog(`${x.name} ya no está ${k.n.toLowerCase()}`); return false; } } return true; }); }
   c.turn++; if(c.turn>=c.list.length){ c.turn=0; c.round++; clog(`Ronda ${c.round}`); } }
@@ -204,7 +207,7 @@ function condDialog(x){
  const md=modal({title:'Estado de '+x.name,body:`<div class="row" style="gap:6px">${CONDITIONS.map(k=>`<span class="chip" data-c="${esc(k[0])}" title="${esc(k[1])}">${k[0]}</span>`).join('')}</div>
   <div class="grid2">${fld('Otro estado o efecto','other','')}${fld('Duración en rondas (vacío = indefinida)','rounds','','number','min="1"')}</div>`,foot:`<button class="btn pri" data-ok>Aplicar</button>`});
  let chosen=null; $$('[data-c]',md.el).forEach(ch=>ch.onclick=()=>{ chosen=ch.dataset.c; $$('[data-c]',md.el).forEach(k=>k.classList.toggle('on',k===ch)); });
- $('[data-ok]',md.el).onclick=()=>{ const f=vals(md.el); const n=f.other.trim()||chosen; if(!n){ toast('Elige un estado.'); return; }
+ $('[data-ok]',md.el).onclick=()=>{ const f=vals(md.el); const n=f.other.trim()||chosen; if(!n){ toast('Elegí un estado.'); return; }
   x.conds=x.conds||[]; x.conds.push({n,r:f.rounds?Number(f.rounds):0}); clog(`${x.name} queda ${n.toLowerCase()}`); md.close(); saveCombat(); render(true); };
 }
 function addDialog(){
@@ -220,6 +223,6 @@ function addDialog(){
   else if(t==='pnj'){ const n=Store.list('npcs'); body.innerHTML=n.length?`<div class="list" id="adp" style="max-height:380px">${n.map(p=>`<div class="li" data-p="${p.id}"><span class="nm">${esc(p.name)}</span><span class="att ${p.att||'neutral'}">${esc(p.att||'neutral')}</span><span class="btn sm">${I.plus}</span></div>`).join('')}</div>`:'<div class="empty">No hay PNJ todavía.</div>';
    const l=$('#adp'); if(l) l.onclick=e=>{ const li=e.target.closest('[data-p]'); if(!li) return; addNPCToCombat(Store.get('npcs',li.dataset.p)); toast('PNJ añadido.'); render(true); }; }
   else { body.innerHTML=`<div class="grid3">${fld('Nombre','name','')}${fld('Iniciativa','init','','number')}${fld('CA','ac',12,'number')}${fld('PG','hp',10,'number')}${sel('Tipo','kind','mon',[['mon','Criatura'],['pnj','PNJ'],['pj','Personaje']])}${fld('VD (opcional)','cr','')}</div><div class="row" style="justify-content:flex-end"><button class="btn pri" id="adgo">${I.plus} Añadir</button></div>`;
-   $('#adgo').onclick=()=>{ const f=vals(body); if(!f.name.trim()) return toast('Ponle un nombre.'); const c=CS(); c.list.push({id:uid(),name:f.name,kind:f.kind,init:f.init===''?null:f.init,dex:0,ac:f.ac||10,hp:f.hp||1,max:f.hp||1,tmp:0,conds:[],conc:false,cr:CR_XP[f.cr]?f.cr:null,ds:{s:0,f:0}}); if(c.active){ const id=c.list[c.turn]?.id; sortInit(c); c.turn=c.list.findIndex(k=>k.id===id);} clog(`Entra ${f.name}`); saveCombat(); render(true); md.close(); }; } };
+   $('#adgo').onclick=()=>{ const f=vals(body); if(!f.name.trim()) return toast('Ponele un nombre.'); const c=CS(); c.list.push({id:uid(),name:f.name,kind:f.kind,init:f.init===''?null:f.init,dex:0,ac:f.ac||10,hp:f.hp||1,max:f.hp||1,tmp:0,conds:[],conc:false,cr:CR_XP[f.cr]?f.cr:null,ds:{s:0,f:0}}); if(c.active){ const id=c.list[c.turn]?.id; sortInit(c); c.turn=c.list.findIndex(k=>k.id===id);} clog(`Entra ${f.name}`); saveCombat(); render(true); md.close(); }; } };
  $$('[data-t]',md.el).forEach(c=>c.onclick=()=>show(c.dataset.t)); show('mon');
 }

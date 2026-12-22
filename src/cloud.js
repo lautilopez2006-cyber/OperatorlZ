@@ -106,6 +106,11 @@ const Sync={
   }catch(e){ if(e.code!=='auth') this.status(e.code==='offline'?'offline':'err'); }
   finally{ this.busy=false; this.schedule(); }
  },
+ /* Fichas de otras personas: nada de lo que traen puede actuar como código en esta pantalla */
+ safe(o,d=0){ const NUM=/^(hp|max|temp|ac|level|str|dex|con|int|wis|cha|xp|pp|gp|ep|sp|cp|q|qty|used|cur|speed|init|exh|lvl|bonus|weight)$/, KEY=/^(id|cls|species|sub|subclass|lineage|background|bg|size|type|kind|ref|template|owner|camp|k)$/;
+  if(!o||typeof o!=='object'||d>8) return o; for(const k of Object.keys(o)){ const v=o[k]; if(/[<>"'&]/.test(k)&&/<[a-z!\/]|"/i.test(k)){ delete o[k]; continue; }
+   if(typeof v==='string'){ let s=v.replace(/<(?=[a-z!\/?])/gi,'‹'); if(NUM.test(k)&&s!==''&&s.length>12) s=parseFloat(s)||0; else if(KEY.test(k)||NUM.test(k)) s=s.replace(/["`]/g,''); o[k]=s; } else if(v&&typeof v==='object') this.safe(v,d+1); }
+  if(!d&&o.armor&&!ARMOR[o.armor]) o.armor=''; return o; },
  apply(r,full){
   const changed=new Set(), me=Auth.user.id;
   const first=!this.firstDone&&!this.seq;
@@ -119,6 +124,7 @@ const Sync={
   if(full){ for(const [id,o] of Object.entries(Store.data.characters)) if(o.owner&&o.owner!==me&&!this.dirty['characters/'+id]) delete Store.data.characters[id]; changed.add('characters'); }
   for(const ch of r.chars||[]){ const key='characters/'+ch.id, loc=Store.data.characters[ch.id];
    if(ch.del){ if(loc&&!this.dirty[key]){ delete Store.data.characters[ch.id]; delete this.base[ch.id]; changed.add('characters'); } continue; }
+   if(ch.owner!==me) this.safe(ch.data);
    const meta={id:ch.id,owner:ch.owner,ownerName:ch.ownerName,camp:ch.camp||null,updated:ch.updated,_lvl:ch.lvl};
    if(this.dirty[key]&&loc&&ch.lvl==='full'){ const b=this.base[ch.id]||{}, mine={}; for(const f in loc){ if(f[0]==='_'||f==='owner'||f==='ownerName') continue; if(JSON.stringify(loc[f])!==JSON.stringify(b[f])) mine[f]=loc[f]; }
     setChar(ch.id,Object.assign({},ch.data,mine,meta,{updated:loc.updated})); this.base[ch.id]=Object.assign({},ch.data,{camp:ch.camp||null}); changed.add('characters'); continue; }

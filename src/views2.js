@@ -155,6 +155,6 @@ function editFeat(f){
  const md=modal({title:isNew?'Nueva dote homebrew':f.name,body:`<div class="grid2">${fld('Nombre','name',f.name)}${sel('Categoría','cat',f.cat,FEAT_CATS.slice(1,5))}</div>${fld('Requisito','pre',f.pre)}${area('Descripción','desc',f.desc,5)}`,
   foot:`${isNew?'':`<button class="btn danger" data-del>${I.trash} Eliminar</button><div style="flex:1"></div>`}<button class="btn pri" data-s>${I.save} Guardar</button>`});
  $('[data-del]',md.el)?.addEventListener('click',()=>{ Store.del('feats',f.id); md.close(); render(true); });
- $('[data-s]',md.el).onclick=()=>{ Object.assign(f,vals(md.el)); if(!f.name.trim()) return toast('Ponle un nombre.'); Store.put('feats',f); md.close(); render(true); };
+ $('[data-s]',md.el).onclick=()=>{ Object.assign(f,vals(md.el)); if(!f.name.trim()) return toast('Ponele un nombre.'); Store.put('feats',f); md.close(); render(true); };
 }
 

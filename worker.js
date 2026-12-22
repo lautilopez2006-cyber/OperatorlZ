@@ -215,8 +215,12 @@ export class OzDB extends DurableObject {
   poll(u, url) {
     const since = Number(url.searchParams.get('since')) || 0, full = url.searchParams.get('full') === '1';
     const cur = this.curSeq();
-    const docs = this.all(`SELECT c,id,data,updated,del,seq FROM docs WHERE uid=? AND seq>? ORDER BY seq LIMIT 2000`, u.id, since);
-    const more = docs.length === 2000;
+    // Por partes: hasta 2000 documentos u 8 MB por respuesta, para que una cuenta grande no agote la memoria
+    const docs = []; let more = false, size = 0;
+    for (const d of this.sql.exec(`SELECT c,id,data,updated,del,seq FROM docs WHERE uid=? AND seq>? ORDER BY seq LIMIT 2001`, u.id, since)) {
+      if (docs.length === 2000 || size > 8e6) { more = true; break; }
+      docs.push(d); size += (d.data || '').length;
+    }
     const top = more ? docs[docs.length - 1].seq : cur;
     const blobs = this.all(`SELECT k,type,size,updated,del FROM blobs WHERE uid=? AND seq>? AND seq<=?`, u.id, since, top);
     const camps = this.camps(u.id);
@@ -231,7 +235,7 @@ export class OzDB extends DurableObject {
     this.ctx.storage.transactionSync(() => {
       for (const d of list) {
         const c = String(d.c || ''), id = String(d.id || '');
-        if (!c || !id || c.length > 40 || id.length > 120) { rej.push({ c, id, why: 'clave' }); continue; }
+        if (!c || !id || c.length > 40 || id.length > 120 || /[<>"'&]/.test(c + id)) { rej.push({ c, id, why: 'clave' }); continue; }
         const data = d.del ? null : JSON.stringify(d.data ?? null), len = data ? data.length : 0;
         if (len > MAX_DOC) { rej.push({ c, id, why: 'grande' }); continue; }
         const ex = this.one(`SELECT updated, length(data) AS len FROM docs WHERE uid=? AND c=? AND id=?`, u.id, c, id);
@@ -511,7 +515,7 @@ export class OzDB extends DurableObject {
     const list = Array.isArray(b.chars) ? b.chars.slice(0, 200) : [], acc = [], rej = [];
     this.ctx.storage.transactionSync(() => {
       for (const c of list) {
-        const id = String(c.id || ''); if (!id || id.length > 120) { rej.push({ id, why: 'clave' }); continue; }
+        const id = String(c.id || ''); if (!id || id.length > 120 || /[<>"'&]/.test(id)) { rej.push({ id, why: 'clave' }); continue; }
         const ex = this.one(`SELECT * FROM chars WHERE id=?`, id);
         const camp = c.camp ? String(c.camp) : null; let upd = Number(c.updated) || now();
         if (ex) {

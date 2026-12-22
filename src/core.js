@@ -88,7 +88,7 @@ const PLANES=[
 const planeById=id=>PLANES.find(p=>p.id===id)||PLANES[0];
 
 /* ===== Almacenamiento: db compartido en la nube con respaldo local ===== */
-const COLS=['monsters','characters','npcs','maps','manuals','feats','sessions','homebrew','brews','notes'];
+const COLS=['monsters','characters','npcs','maps','manuals','feats','sessions','homebrew','brews','notes','encounters'];
 const Store={
  mode:'local',db:null,assets:null,downloads:null,data:{},docs:{},pending:new Set(),subs:new Set(),firstCloud:{},
  init(){
@@ -184,7 +184,7 @@ function roll(expr,adv=0){
 }
 const rollHist=[];
 function rollToast(expr,label,adv=0){
- const r=roll(expr,adv); if(!r){ toast('No entiendo esa tirada. Prueba con algo como 2d6+3.','bad'); return null; }
+ const r=roll(expr,adv); if(!r){ toast('No entiendo esa tirada. Probá con algo como 2d6+3.','bad'); return null; }
  const cls=r.d20===20?'crit':r.d20===1?'fumble':'';
  rollHist.unshift(`${label?label+' · ':''}${expr} = ${r.total}`); rollHist.length=Math.min(rollHist.length,40);
  toast(`<div class="rt"><b>${r.total}</b><span>${esc(label||expr)}</span></div><small class="muted mono">${esc(expr)}${adv?(adv>0?' · ventaja':' · desventaja'):''} · ${esc(r.parts)}${r.d20===20?' · ¡crítico!':r.d20===1?' · pifia':''}</small>`,cls,true);

@@ -10,7 +10,7 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 ## Cómo está armado
 - **No hay frameworks ni bundler.** Es JavaScript y CSS planos que `build.sh` concatena en `index.html`.
 - `src/*.js` se concatenan **en el orden de `build.sh`**, todos en el mismo ámbito global. El orden importa: muchos archivos posteriores **envuelven funciones anteriores** (por ejemplo `vFicha=function(){…}` en `sheet-views.js`, u `OCR.run` envuelto en `libid.js` y `wikiimp.js`). Antes de cambiar una función, buscá con grep si otro archivo la reemplaza o la envuelve.
-- Si agregás un archivo nuevo en `src/`, sumalo a `build.sh` en el lugar correcto. Los `.css` también se listan ahí: `style.css`, `fx.css`, `studio.css`, `ux.css`, `grimorio.css`, `pulido.css`, `taller.css` y `notas.css`, en ese orden.
+- Si agregás un archivo nuevo en `src/`, sumalo a `build.sh` en el lugar correcto. Los `.css` también se listan ahí: `style.css`, `fx.css`, `studio.css`, `ux.css`, `grimorio.css`, `pulido.css`, `taller.css`, `notas.css` y `recursos.css`, en ese orden.
 - `index.html` es **generado**: no lo edites a mano. Después de tocar `src/`, ejecutá `./build.sh` y commiteá también el `index.html` regenerado.
 - `worker.js` es el servidor de Cloudflare Workers. Sirve los archivos estáticos y responde `/api/*` con un Durable Object SQLite (`OzDB`): cuentas, sesiones, sincronización, archivos (blobs y PDF por partes), campañas y fichas compartidas. La configuración está en `wrangler.jsonc`.
 - `vendor/` tiene pdf.js, Tesseract (OCR en español e inglés) y html2canvas + jsPDF (descarga de la hoja en PDF), servidos localmente.
@@ -39,7 +39,12 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 | `machete.js` | Sección **Machete** (`#machete`, en el Compendio): cada característica con su salvación y sus habilidades como en la hoja, «¿Qué tiro?» por situación, CD y conceptos básicos. Con un personaje elegido muestra sus números y se tiran tocándolos |
 | `taller.js`, `taller-editor.js`, `taller-datos.js`, `taller-tema.js`, `taller.css` | Sección **Taller** (`#taller`): documentos con la sintaxis de Homebrewery. `taller.js`: biblioteca, vista de páginas (`TlFrame`), compartir y lectura (`#leer/CÓDIGO`); `taller-editor.js`: editor y vista previa en vivo de los formularios (`tlLive`, envuelve `editMonster`, `editNPC` y `hbEditor`); `taller-datos.js`: datos de la app → texto (`tlMonster`, `tlNpc`, `tlPC`, `tlHb`…), plantillas y menú de fragmentos; `taller-tema.js`: CSS de las páginas |
 | `notas-datos.js`, `notas-bases.js`, `notas-editor.js`, `notas-vistas.js`, `notas.js`, `notas.css` | Sección **Notas** (`#notas`), bóveda de notas enlazadas al estilo de Obsidian. `notas-datos.js`: motor (enlaces, índice, búsqueda `ntQuery`, Markdown `ntMd`, plantillas); `notas-bases.js`: tablas `.base` y su intérprete de fórmulas; `notas-editor.js`: editor con vista previa en vivo, sugerencias, tablas y versiones; `notas-vistas.js`: gráfico, lienzos (JSON Canvas) y presentación; `notas.js`: pantalla, pestañas, paneles, comandos (`NT.cmds`), importar y exportar |
-| `init.js` | Arranque |
+| `bestias.js` | 257 criaturas del SRD 5.1 (CC-BY) en español, sumadas a `SRD_MONSTERS`. Los nombres y rasgos son traducción propia |
+| `recursos.js`, `recursos.css` | Recursos de clase y especie (`charRes`, `ch.resU`), dados de golpe (`ch.hdU`) y Forma salvaje (`ch.wild`, `ch.wforms`), en Jugar y Hoja. `recursos.css` lleva también los estilos de combate, Encuentros e Improvisar |
+| `combate.js` | Deshacer (`undoCombat`, Ctrl+Z), daño a varios con salvaciones (`areaDialog`) y panel de acciones del turno (`cbTurn`): recargas, acciones y resistencias legendarias |
+| `encuentros.js` | Sección **Encuentros** (`#encuentros`, solo DM, colección `encounters`): dificultad según el presupuesto 2024, generador al azar (`enGen`) y «Al combate» |
+| `improvisar.js` | Sección **Improvisar** (`#improvisar`, solo DM): tablas propias (`IM`, `IMPROV`) y botín (`imLoot`) |
+| `init.js` | Arranque y registro de `sw.js` |
 
 ## Decisiones ya tomadas
 - **Modo jugador:** la ficha abre en la vista **Hoja**, que sigue la plantilla clásica de una página de D&D 5e (clases `tp-*` en `sheet-views.js` y `ux.css`). Respetá esa disposición. Es interactiva: PG, descansos, salvaciones de muerte, inspiración y espacios de conjuro.
@@ -64,9 +69,12 @@ Web para administrar sesiones de D&D (5e, reglas 2024 y expansiones) como DM y c
 - **Aspecto de Notas:** toma la distribución de Obsidian (paneles a los costados, pestañas, encabezado fino, signos ocultos fuera de la línea que se edita), pero **tiene que sentirse parte de Operator**: mismo menú, mismo encabezado, paleta "Grimorio de papel" y sus tipografías. Se probó una versión oscura a pantalla completa y Lau la descartó: no darle tema propio ni esconder el menú de la app.
 - **Forjado:** el +1 a la CA de Protección integrada se suma solo en `charRules`.
 - **Conexión:** si la página se abre como archivo (`file://`), `API_BASE` en `cloud.js` apunta al servidor publicado.
+- **Sin conexión:** `sw.js` prueba primero la red y usa la última copia guardada si no responde. No lo cambies a "primero la copia": dejaría versiones viejas. Nunca guarda `/api`. `manifest.webmanifest` permite instalar la app y `_headers` define las cabeceras de seguridad.
+- **Fichas ajenas:** todo lo que llega de otra persona pasa por `Sync.safe` (`cloud.js`) antes de guardarse, y el servidor rechaza claves con signos de HTML. No lo saltees.
 - No uses logos ni arte con marca registrada (por ejemplo, el logo de D&D).
 
 ## Probar
+- `tests/recorrido.js` recorre todas las secciones en computadora y celular, como DM y como jugador, y avisa de errores, desbordes y botones chicos o sin nombre (instrucciones adentro). Correlo antes de publicar.
 - Con un servidor estático (`python3 -m http.server`) anda casi todo menos `/api`. Para probar con cuentas y sincronización, usá `npx wrangler dev`.
 - Revisá los cambios visuales en celular (390×844) y en escritorio (1280 px) antes de dar algo por terminado.
 - Para verificar que no haya errores de sintaxis después de compilar:

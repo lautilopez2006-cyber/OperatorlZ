@@ -269,10 +269,10 @@ function renderDock(){ const d=$('#dock'); if(!d) return; if(!Ed.map){ d.hidden=
   +`<i class="dsep"></i><button class="dk" data-undo title="Deshacer (Ctrl+Z)" aria-label="Deshacer">${I.undo}</button><button class="dk" data-redo title="Rehacer (Ctrl+Y)" aria-label="Rehacer">${IREDO}</button>`;
  d.onclick=e=>{ const t=e.target.closest('[data-tool]'); if(t){ setTool(t.dataset.tool); return; } if(e.target.closest('[data-pick]')){ if(!['pincel','rect','rellenar'].includes(MS.tool)) setTool('pincel'); const p=$('.pal'); if(p) p.scrollIntoView({block:'nearest',behavior:'smooth'}); return; }
   const b=e.target.closest('[data-bs]'); if(b){ MS.brush=clamp(MS.brush+ +b.dataset.bs,1,9); sideRender(); return; } if(e.target.closest('[data-undo]')) doUndo(); else if(e.target.closest('[data-redo]')) doRedo(); }; }
-const MHINT={mover:'Arrastra para desplazarte. Toca un lugar o un texto para editarlo; Supr lo elimina.',pincel:'Arrastra para pintar. Clic derecho borra. Mayús + clic traza una línea recta desde el último punto. Los terrenos iguales se unen solos.',
- rect:lv=>lv==='mazmorra'?'Arrastra para crear una sala: el piso queda rodeado de roca y los muros se dibujan solos. Con Muro o Pared de cueva traza solo el contorno.':'Arrastra un rectángulo para rellenarlo. Con Muro traza solo el contorno.',
- rellenar:'Clic para rellenar toda la zona contigua del mismo terreno.',borrar:'Arrastra para devolver las casillas al terreno base.',region:'Pinta zonas con nombre: reinos, barrios o sectores.',etiqueta:'Clic para escribir un nombre sobre el mapa.',marcador:'Clic para colocar un lugar. Puede abrir un submapa del nivel siguiente.',
- regla:lv=>lv==='minimo'||lv==='mazmorra'?'Arrastra para medir. Cada diagonal cuenta como una casilla.':'Arrastra para medir. Incluye días de viaje a ritmo normal.'};
+const MHINT={mover:'Arrastrá para desplazarte. Tocá un lugar o un texto para editarlo; Supr lo elimina.',pincel:'Arrastrá para pintar. Clic derecho borra. Mayús + clic traza una línea recta desde el último punto. Los terrenos iguales se unen solos.',
+ rect:lv=>lv==='mazmorra'?'Arrastrá para crear una sala: el piso queda rodeado de roca y los muros se dibujan solos. Con Muro o Pared de cueva trazá solo el contorno.':'Arrastrá un rectángulo para rellenarlo. Con Muro trazá solo el contorno.',
+ rellenar:'Clic para rellenar toda la zona contigua del mismo terreno.',borrar:'Arrastrá para devolver las casillas al terreno base.',region:'Pinta zonas con nombre: reinos, barrios o sectores.',etiqueta:'Clic para escribir un nombre sobre el mapa.',marcador:'Clic para colocar un lugar. Puede abrir un submapa del nivel siguiente.',
+ regla:lv=>lv==='minimo'||lv==='mazmorra'?'Arrastrá para medir. Cada diagonal cuenta como una casilla.':'Arrastrá para medir. Incluye días de viaje a ritmo normal.'};
 sideRender=function(){
  const s=$('#mside'); if(!s) return; renderDock(); const m=Ed.map, lv=MS.level;
  const maps=Store.list('maps').filter(x=>x.level===lv).sort((a,b)=>a.name.localeCompare(b.name));
@@ -305,7 +305,7 @@ sideRender=function(){
   if(t.closest('#radd')){ if(Ed.map.regions.length>=26) return toast('Máximo 26 zonas por mapa.'); const n=Ed.map.regions.length; Ed.map.regions.push({name:({global:'Reino ',nacional:'Comarca ',minimo:'Barrio ',mazmorra:'Sector '}[Ed.map.level]||'Zona ')+(n+1),color:REGION_COLORS[n%REGION_COLORS.length]}); MS.reg=n; saveMap(); sideRender(); return; }
   const mk=t.closest('[data-mk]'); if(mk){ MS.mk[Ed.map.level]=mk.dataset.mk; sideRender(); return; }
   if(t.closest('#mres')){ const w=clamp(+$('#mw').value||Ed.map.w,8,120), h=clamp(+$('#mh').value||Ed.map.h,8,120); resizeMap(w,h); return; }
-  if(t.closest('#mgen')){ confirmBox('¿Generar de nuevo? Reemplaza el terreno actual (puedes deshacer).',()=>{ pushUndo(); Ed.map.t=generateTerrain(Ed.map,(Math.random()*1e6)|0); rebuildTerrain(); saveMap(); requestDraw(); sideRender(); },'Generar'); return; }
+  if(t.closest('#mgen')){ confirmBox('¿Generar de nuevo? Reemplaza el terreno actual (podés deshacer).',()=>{ pushUndo(); Ed.map.t=generateTerrain(Ed.map,(Math.random()*1e6)|0); rebuildTerrain(); saveMap(); requestDraw(); sideRender(); },'Generar'); return; }
   if(t.closest('#mdel')){ confirmBox(`¿Eliminar el mapa "${Ed.map.name}"? Los submapas se conservan.`,()=>{ const id=Ed.map.id; Ed.map=null; Store.del('maps',id); openMap(null); }); return; } };
  const bs=$('#bsz',s); if(bs) bs.oninput=()=>{ MS.brush=+bs.value; bs.previousElementSibling.textContent='Tamaño del pincel: '+MS.brush; renderDock(); requestDraw(); };
  const nm=$('#mname',s); if(nm) nm.oninput=e=>{ Ed.map.name=e.target.value||'Sin nombre'; saveMap(); crumbs(); };
@@ -318,7 +318,7 @@ vMapas=function(v){
  v.className='view full';
  v.innerHTML=`<div class="mapwrap"><aside class="mapside" id="mside"></aside><div class="mapstage" id="stage"><canvas id="mcv" aria-label="Lienzo del mapa"></canvas><div class="crumbs" id="crumbs"></div>
   <div class="mapctl"><button class="btn icon" id="zin" title="Acercar" aria-label="Acercar">${I.plus}</button><button class="btn icon" id="zout" title="Alejar" aria-label="Alejar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M5 12h14"/></svg></button><button class="btn icon" id="zfit" title="Encuadrar" aria-label="Encuadrar">${I.eye}</button><button class="btn icon" id="tgrid" title="Cuadrícula" aria-label="Mostrar u ocultar cuadrícula">${I.grid}</button><button class="btn icon" id="treg" title="Zonas" aria-label="Mostrar u ocultar zonas">${I.layers}</button><button class="btn icon" id="mexp" title="Exportar PNG" aria-label="Exportar imagen">${I.down}</button></div>
-  <div class="mapinfo" id="minfo">Elige o crea un mapa</div><div class="dock" id="dock" hidden></div><div id="mempty"></div></div></div>`;
+  <div class="mapinfo" id="minfo">Elegí o creá un mapa</div><div class="dock" id="dock" hidden></div><div id="mempty"></div></div></div>`;
  const cv=$('#mcv'); Ed.cv=cv; Ed.ctx=cv.getContext('2d'); Ed.sel=null; Ed.ruler=null;
  const resize=()=>{ Ed.dpr=Math.min(devicePixelRatio||1,2); cv.width=cv.clientWidth*Ed.dpr; cv.height=cv.clientHeight*Ed.dpr; requestDraw(); };
  const ro=new ResizeObserver(resize); ro.observe($('#stage'));

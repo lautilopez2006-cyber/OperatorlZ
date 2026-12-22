@@ -62,7 +62,7 @@ function shell(){
 
  $('#fab').onclick=diceTray;
  const fsb=$('#fsBtn'); if(!document.documentElement.requestFullscreen) fsb.hidden=true;
- fsb.onclick=async()=>{ try{ if(document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }catch(e){ toast('Este navegador no permite pantalla completa aquí. Prueba con F11.','bad'); } };
+ fsb.onclick=async()=>{ try{ if(document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); }catch(e){ toast('Este navegador no permite pantalla completa aquí. Probá con F11.','bad'); } };
  document.addEventListener('fullscreenchange',()=>{ fsb.innerHTML=document.fullscreenElement?I.fsx:I.fs; });
  initSearch();
  document.addEventListener('keydown',e=>{
@@ -313,7 +313,7 @@ function vDotesW(v){ viewDeps=['feats'];
   group:x=>Object.fromEntries(FEAT_CATS)[x.cat]||x.cat,row:x=>({bd:{origen:'O',general:'G',estilo:'E',epico:'É'}[x.cat]||'·',ds:(x.pre?x.pre+' · ':'')+x.desc})});
 }
 function vReglas(v){
- v.innerHTML=`<div class="wrap"><div style="--i:0"><span class="eyebrow">Wiki</span><h2 class="h1">Reglas de consulta rápida</h2><p class="muted" style="margin:6px 0 0">Lo que más se consulta en mesa, resumido. Toca una condición para abrir su ficha.</p></div>
+ v.innerHTML=`<div class="wrap"><div style="--i:0"><span class="eyebrow">Wiki</span><h2 class="h1">Reglas de consulta rápida</h2><p class="muted" style="margin:6px 0 0">Lo que más se consulta en mesa, resumido. Tocá una condición para abrir su ficha.</p></div>
   <div class="panel" style="--i:1"><div class="phead"><h3 class="h2">Condiciones</h3></div><div class="cond-list">${CONDITIONS.map((c,i)=>`<div class="cond" data-entry="cond:${i}"><b>${c[0]}</b>${esc(c[1])}</div>`).join('')}</div></div>
   <div class="cols2" style="--i:2">${RULES.map(([t,list])=>`<div class="panel"><h3 class="h3" style="margin-bottom:10px">${t}</h3>${list.map(([n,d])=>`<p style="margin:6px 0"><b style="color:var(--acc2)">${esc(n)}.</b> ${esc(d)}</p>`).join('')}</div>`).join('')}</div></div>`;
 }
